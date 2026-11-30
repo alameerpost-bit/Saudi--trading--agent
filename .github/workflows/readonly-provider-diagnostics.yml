@@ -2,6 +2,9 @@ name: Read-only provider diagnostics
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - diagnostics/readonly-provider-check
 
 permissions:
   contents: read
