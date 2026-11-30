@@ -1,0 +1,82 @@
+name: Read-only provider diagnostics
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnostics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+
+      - name: Verify Argaam documented demo credential (GET only)
+        shell: bash
+        run: |
+          set -u
+          BODY="$(mktemp)"
+          trap 'rm -f "$BODY"' EXIT
+          probe() {
+            label="$1"; url="$2"
+            code="$(curl --silent --show-error --max-time 20 --output "$BODY" --write-out '%{http_code}' --header 'Accept: application/json' --header 'apikey: demo' "$url" 2>/dev/null || true)"
+            printf '\\n[%s] HTTP %s\\n' "$label" "${code:-000}"
+            node - "$BODY" <<'NODE'
+          const fs = require('node:fs');
+          try {
+            const d = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+            console.log(JSON.stringify({json:true, keys:Object.keys(d).slice(0,20), success:typeof d.success==='boolean'?d.success:undefined, requestId:d.requestId, dataType:Array.isArray(d.data)?'array':typeof d.data, error:d.error}));
+          } catch { console.log(JSON.stringify({json:false, note:'Response body withheld.'})); }
+          NODE
+          }
+          probe "Argaam documented demo key / Market Data quote 2222" "https://api.argaam.com/api/v1.1/companies/2222/price?marketId=1"
+          probe "Argaam documented demo key / Fundamentals annual 2222" "https://api.argaam.com/api/v1.1/companies/2222/financials?marketId=1&period=year"
+
+      - name: Check published read-only API endpoints
+        shell: bash
+        run: |
+          set -u
+          BASE="https://saudi-trading-agent.onrender.com"
+          BODY="$(mktemp)"
+          trap 'rm -f "$BODY"' EXIT
+
+          check_endpoint() {
+            local label="$1"
+            local path="$2"
+            local status
+            status="$(curl --silent --show-error --max-time 20 --output "$BODY" --write-out '%{http_code}' "$BASE$path" 2>/dev/null || true)"
+            printf '\n[%s] HTTP %s\n' "$label" "${status:-000}"
+            node - "$BODY" <<'NODE'
+          const fs = require('node:fs');
+          const file = process.argv[2];
+          try {
+            const body = fs.readFileSync(file, 'utf8');
+            const data = JSON.parse(body);
+            const summary = {
+              json: true,
+              keys: Object.keys(data).slice(0, 20),
+              ok: typeof data.ok === 'boolean' ? data.ok : undefined,
+              provider: data.provider,
+              symbol: data.symbol,
+              authenticated: typeof data.authenticated === 'boolean' ? data.authenticated : undefined,
+              isDelayed: typeof data.isDelayed === 'boolean' ? data.isDelayed : undefined,
+              error: data.error,
+              status: data.status
+            };
+            console.log(JSON.stringify(summary));
+          } catch {
+            console.log(JSON.stringify({ json: false, note: 'Empty, non-JSON, or unreachable response; body withheld.' }));
+          }
+          NODE
+          }
+
+          check_endpoint "Application health" "/api/health"
+          check_endpoint "SAHMK provider authentication/summary" "/api/health/provider"
+          check_endpoint "SAHMK quote 2222" "/api/quote/2222"
+          check_endpoint "SAHMK TASI market summary" "/api/market/summary"
+          check_endpoint "Argaam Market Data quote 2222" "/api/argaam/quote/2222"
+          check_endpoint "Argaam intraday 2222" "/api/argaam/quote/2222/intraday"
+          check_endpoint "Argaam history 2222 (bounded range)" "/api/argaam/quote/2222/history?from=2026-11-27&to=2026-11-30"
+          check_endpoint "Argaam market summary (marketId 1)" "/api/argaam/market/summary"
+          check_endpoint "Argaam Fundamentals latest statements 2222" "/api/argaam/fundamentals/2222"

@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { screenTadawulCompanies } from './src/saudi/screener.js';
+import { buildArgaamFundamentalsRequest } from './src/saudi/argaam-fundamentals.js';
 import { createFixedWindowRateLimiter, normalizeSahmkBaseUrl, safeProviderMessage } from './src/saudi/http-security.js';
 
 const app = express();
@@ -347,21 +348,30 @@ async function argaamFundamentalsGet(path, params = {}) {
 app.get('/api/argaam/fundamentals/:symbol', async (req, res) => {
   const symbol = validSymbol(req, res);
   if (!symbol) return;
-  const period = String(req.query.period || 'quarterly').trim().toLowerCase();
-  if (!['quarterly', 'annual', 'auto'].includes(period)) {
-    return res.status(400).json({ error: 'invalid_period', message: 'period must be quarterly, annual, or auto.' });
+  let request;
+  try {
+    request = buildArgaamFundamentalsRequest({
+      year: req.query.year,
+      fiscalPeriod: req.query.fiscalPeriod
+    });
+  } catch (error) {
+    return res.status(400).json({
+      error: 'invalid_fundamentals_period',
+      message: error.message
+    });
   }
   try {
-    const params = new URLSearchParams({ marketId: '1', period });
     const data = await argaamFundamentalsGet(
-      `/companies/${encodeURIComponent(symbol)}/financials`,
-      params
+      `/companies/${encodeURIComponent(symbol)}/financials${request.history ? '/history' : ''}`,
+      request.params
     );
     res.json({
       provider: 'ARGAAM_FUNDAMENTALS_SANDBOX',
       symbol,
       marketId: 1,
-      period,
+      requestedYear: request.year,
+      fiscalPeriod: request.fiscalPeriod,
+      endpoint: request.history ? 'financials/history' : 'financials',
       retrievedAt: new Date().toISOString(),
       normalization: 'raw_provider_response_not_yet_mapped',
       data
