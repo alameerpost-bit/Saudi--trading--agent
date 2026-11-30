@@ -17,6 +17,28 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+
+      - name: Verify Argaam documented demo credential (GET only)
+        shell: bash
+        run: |
+          set -u
+          BODY="$(mktemp)"
+          trap 'rm -f "$BODY"' EXIT
+          probe() {
+            label="$1"; url="$2"
+            code="$(curl --silent --show-error --max-time 20 --output "$BODY" --write-out '%{http_code}' --header 'Accept: application/json' --header 'apikey: demo' "$url" 2>/dev/null || true)"
+            printf '\\n[%s] HTTP %s\\n' "$label" "${code:-000}"
+            node - "$BODY" <<'NODE'
+          const fs = require('node:fs');
+          try {
+            const d = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+            console.log(JSON.stringify({json:true, keys:Object.keys(d).slice(0,20), success:typeof d.success==='boolean'?d.success:undefined, requestId:d.requestId, dataType:Array.isArray(d.data)?'array':typeof d.data, error:d.error}));
+          } catch { console.log(JSON.stringify({json:false, note:'Response body withheld.'})); }
+          NODE
+          }
+          probe "Argaam documented demo key / Market Data quote 2222" "https://api.argaam.com/api/v1.1/companies/2222/price?marketId=1"
+          probe "Argaam documented demo key / Fundamentals annual 2222" "https://api.argaam.com/api/v1.1/companies/2222/financials?marketId=1&period=year"
+
       - name: Check published read-only API endpoints
         shell: bash
         run: |
