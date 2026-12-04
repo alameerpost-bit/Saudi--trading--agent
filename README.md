@@ -5,7 +5,7 @@ Arabic-first PWA frontend for the Saudi market, plus a Node.js/Express backend p
 ## Current safety and data status
 
 - The frontend is hosted separately on GitHub Pages.
-- The backend reads the SAHMK API key only from the server environment variable `SAHMK_API_KEY`.
+- The backend reads the SAHMK API key only from `SAHMK_API_KEY` and the shared Argaam Sandbox application credential from `ARGAAM_API_KEY`.
 - The backend does not connect to a brokerage account and has no order-submission endpoint.
 - Automatic trading is disabled. No buy/sell entry signal should be generated from missing, stale, or unverified data.
 - The frontend reads TASI market summary and watchlist quotes from the Render backend through `/api/market/summary` and `/api/quote/{symbol}`.
@@ -21,6 +21,7 @@ The backend files (`server.js` and `package.json`) are in the repository root. D
 5. Start command: `npm start`.
 6. Add these environment variables in Render:
    - `SAHMK_API_KEY`: your private SAHMK API key.
+   - `ARGAAM_API_KEY`: the single Argaam application credential for both approved Sandbox products (Market Data and Fundamentals).
    - `ALLOWED_ORIGIN`: `https://alameerpost-bit.github.io`.
    - Optional `SAHMK_BASE_URL`: defaults to `https://api.sahmk.sa/api/v1`.
 7. Deploy and copy the public Render service URL.
@@ -33,6 +34,8 @@ Replace `YOUR_RENDER_URL` with the deployed service URL:
 - `YOUR_RENDER_URL/api/health/provider` — performs a read-only authenticated SAHMK market-summary request and reports provider timestamp/delay status.
 - `YOUR_RENDER_URL/api/market/summary` — market summary from SAHMK.
 - `YOUR_RENDER_URL/api/quote/2222` — quote test for symbol 2222 (Saudi Aramco).
+- `YOUR_RENDER_URL/api/argaam/company/2222` — read-only Argaam ticker-to-company identity lookup, explicitly on Tadawul (`marketId=1`).
+- `YOUR_RENDER_URL/api/argaam/quote/2222` and `/api/argaam/fundamentals/2222?period=annual` — read-only Argaam Sandbox product checks.
 - `YOUR_RENDER_URL/api/history/2222?interval=1d&from=2026-08-01&to=2026-11-05&limit=500` — read-only historical OHLCV test. SAHMK historical data requires Starter or higher; Free has no historical access. Intraday intervals are plan-limited.
 
 A successful health response does not prove market-data access. Test the summary and quote endpoints separately and verify each provider timestamp and delayed/realtime flag.

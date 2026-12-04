@@ -10,8 +10,7 @@ import { createFixedWindowRateLimiter, normalizeSahmkBaseUrl, safeProviderMessag
 const app = express();
 const PORT = process.env.PORT || 3000;
 const API_KEY = process.env.SAHMK_API_KEY;
-const ARGAAM_API_KEY = process.env.ARGAAM_API_KEY; // Market Data Sandbox credential
-const ARGAAM_FUNDAMENTALS_API_KEY = process.env.ARGAAM_FUNDAMENTALS_API_KEY; // Fundamentals Sandbox credential
+const ARGAAM_API_KEY = process.env.ARGAAM_API_KEY; // Shared read-only credential for both Argaam Sandbox products
 const ARGAAM_BASE = 'https://api-sandbox.argaam.com/api/v1.1';
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN;
 const BASE = normalizeSahmkBaseUrl(process.env.SAHMK_BASE_URL);
@@ -70,8 +69,10 @@ app.get('/api/health', (_req, res) => res.json({
   ok: true,
   provider: 'SAHMK',
   apiKeyConfigured: Boolean(API_KEY),
+  argaamApiKeyConfigured: Boolean(ARGAAM_API_KEY),
+  // Compatibility flags: both products intentionally share the same application credential.
   argaamSandboxConfigured: Boolean(ARGAAM_API_KEY),
-  argaamFundamentalsSandboxConfigured: Boolean(ARGAAM_FUNDAMENTALS_API_KEY),
+  argaamFundamentalsSandboxConfigured: Boolean(ARGAAM_API_KEY),
   tradingEnabled: false,
   serverTime: new Date().toISOString()
 }));
@@ -189,9 +190,6 @@ app.get('/api/history/:symbol', async (req, res) => {
 });
 
 app.get('/api/argaam/companies', async (req, res) => {
-  if (!ARGAAM_API_KEY) {
-    return res.status(503).json({ error: 'argaam_not_configured', message: 'ARGAAM_API_KEY is not configured' });
-  }
   const page = Math.max(1, Math.min(1000, Number.parseInt(req.query.page || '1', 10) || 1));
   const pageSize = Math.max(1, Math.min(100, Number.parseInt(req.query.pageSize || '20', 10) || 20));
   const params = new URLSearchParams({
@@ -201,25 +199,9 @@ app.get('/api/argaam/companies', async (req, res) => {
     marketIds: '1'
   });
   try {
-    const response = await fetch(`${ARGAAM_BASE}/companies?${params.toString()}`, {
-      headers: { apikey: ARGAAM_API_KEY, Accept: 'application/json' },
-      signal: AbortSignal.timeout(15000)
-    });
-    const body = await response.text();
-    if (!response.ok) {
-      return res.status(502).json({
-        error: 'argaam_sandbox_unavailable',
-        status: response.status,
-        message: 'Argaam data is temporarily unavailable.'
-      });
-    }
-    let data;
-    try { data = JSON.parse(body); }
-    catch { throw new Error('Argaam response was not valid JSON'); }
-    res.json({ provider: 'ARGAAM_SANDBOX', retrievedAt: new Date().toISOString(), page, pageSize, data });
-  } catch (error) {
-    res.status(502).json({ error: 'argaam_request_failed', message: safeProviderMessage(error, 'Argaam') });
-  }
+    const data = await argaamGet('/companies', params);
+    res.json({ provider: 'ARGAAM_SANDBOX', marketId: 1, retrievedAt: new Date().toISOString(), page, pageSize, data });
+  } catch (error) { argaamError(res, error); }
 });
 
 
@@ -228,26 +210,35 @@ function argaamParams(input, defaults = {}) {
   return params;
 }
 
-async function argaamGet(path, params = {}) {
+async function argaamGet(path, params = {}, product = 'Market Data') {
   if (!ARGAAM_API_KEY) {
     const error = new Error('ARGAAM_API_KEY is not configured');
     error.status = 503;
     throw error;
   }
   const query = params instanceof URLSearchParams ? params.toString() : new URLSearchParams(params).toString();
-  const response = await fetch(`${ARGAAM_BASE}${path}${query ? `?${query}` : ''}`, {
-    headers: { apikey: ARGAAM_API_KEY, Accept: 'application/json' },
-    signal: AbortSignal.timeout(15000)
-  });
+  let response;
+  try {
+    response = await fetch(`${ARGAAM_BASE}${path}${query ? `?${query}` : ''}`, {
+      headers: { apikey: ARGAAM_API_KEY, Accept: 'application/json' },
+      signal: AbortSignal.timeout(15000)
+    });
+  } catch (cause) {
+    const error = new Error(cause?.name === 'TimeoutError'
+      ? `Argaam ${product} request timed out after 15 seconds.`
+      : `Could not connect to the Argaam ${product} Sandbox.`);
+    error.cause = cause;
+    throw error;
+  }
   const body = await response.text();
   if (!response.ok) {
-    const error = new Error(`Argaam returned HTTP ${response.status}`);
+    const error = new Error(`Argaam ${product} returned HTTP ${response.status}`);
     error.status = response.status;
     error.requestId = response.headers.get('x-request-id') || null;
     throw error;
   }
-  try { return JSON.parse(body); }
-  catch { throw new Error('Argaam response was not valid JSON'); }
+  try { return body ? JSON.parse(body) : {}; }
+  catch { throw new Error(`Argaam ${product} response was not valid JSON.`); }
 }
 
 function validSymbol(req, res) {
@@ -268,6 +259,16 @@ function argaamError(res, error) {
     message: safeProviderMessage(error, 'Argaam')
   });
 }
+
+// Resolve a Tadawul ticker to Argaam's canonical company identity before using numeric IDs.
+app.get('/api/argaam/company/:symbol', async (req, res) => {
+  const symbol = validSymbol(req, res);
+  if (!symbol) return;
+  try {
+    const data = await argaamGet(`/companies/by-symbol/${encodeURIComponent(symbol)}`, new URLSearchParams({ marketId: '1' }));
+    res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: 1, retrievedAt: new Date().toISOString(), data });
+  } catch (error) { argaamError(res, error); }
+});
 
 // Read-only Argaam Sandbox endpoints. marketId=1 is always explicit for Tadawul.
 app.get('/api/argaam/quote/:symbol', async (req, res) => {
@@ -311,38 +312,6 @@ app.get('/api/argaam/market/summary', async (_req, res) => {
 });
 
 
-async function argaamFundamentalsGet(path, params = {}) {
-  if (!ARGAAM_FUNDAMENTALS_API_KEY) {
-    const error = new Error('ARGAAM_FUNDAMENTALS_API_KEY is not configured');
-    error.status = 503;
-    throw error;
-  }
-  const query = params instanceof URLSearchParams ? params.toString() : new URLSearchParams(params).toString();
-  let response;
-  try {
-    response = await fetch(`https://api-sandbox.argaam.com/api/v1.1${path}${query ? `?${query}` : ''}`, {
-      headers: { apikey: ARGAAM_FUNDAMENTALS_API_KEY, Accept: 'application/json' },
-      signal: AbortSignal.timeout(15000)
-    });
-  } catch (cause) {
-    const error = new Error(cause?.name === 'TimeoutError'
-      ? 'Argaam Fundamentals request timed out after 15 seconds.'
-      : 'Could not connect to the Argaam Fundamentals Sandbox.');
-    error.cause = cause;
-    throw error;
-  }
-  const body = await response.text();
-  if (!response.ok) {
-    const error = new Error(`Argaam Fundamentals returned HTTP ${response.status}`);
-    error.status = response.status;
-    error.requestId = response.headers.get('x-request-id') || null;
-    throw error;
-  }
-  let parsed;
-  try { parsed = body ? JSON.parse(body) : {}; }
-  catch { throw new Error('Argaam Fundamentals response was not valid JSON.'); }
-  return parsed;
-}
 
 app.get('/api/argaam/fundamentals/:symbol', async (req, res) => {
   const symbol = validSymbol(req, res);
@@ -353,9 +322,10 @@ app.get('/api/argaam/fundamentals/:symbol', async (req, res) => {
   }
   try {
     const params = new URLSearchParams({ marketId: '1', period });
-    const data = await argaamFundamentalsGet(
+    const data = await argaamGet(
       `/companies/${encodeURIComponent(symbol)}/financials`,
-      params
+      params,
+      'Fundamentals'
     );
     res.json({
       provider: 'ARGAAM_FUNDAMENTALS_SANDBOX',

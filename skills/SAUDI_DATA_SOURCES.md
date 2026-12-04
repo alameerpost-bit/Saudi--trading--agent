@@ -1,6 +1,6 @@
 # Saudi market data source assessment
 
-Last reviewed: 2026-11-18
+Last reviewed: 2026-12-05
 
 This document records documented source capabilities. Documentation is not proof that this project's account is entitled to an endpoint or that a request succeeds.
 
@@ -23,6 +23,12 @@ References:
 
 Project implication: the existing Free/Starter delayed quote access is not a real-time source. Do not mark data as real-time based on retrieval time. Do not request quarterly financials unless the account entitlement is confirmed. No WebSocket or financial-statement integration is enabled by this change.
 
+## Argaam Sandbox shared credential and product adapters
+
+Both approved Sandbox products use the same application-level `apikey` credential stored only in Render as `ARGAAM_API_KEY`. The backend uses one shared HTTP client and keeps Market Data and Fundamentals endpoint paths logically separate. Do not create a second environment variable unless Argaam confirms that the products require separate credentials.
+
+Market Data company identity lookup: `GET /api/v1.1/companies/by-symbol/{symbol}?marketId=1`. For Tadawul, explicitly pass `marketId=1`; do not rely on the endpoint default (`3`). The lookup should be performed before relying on numeric company IDs returned from other market contexts.
+
 ## Argaam Fundamentals Layer
 
 Official Sandbox base: `https://api-sandbox.argaam.com`
@@ -40,7 +46,7 @@ References:
 - https://developer.argaam.com/apis/fundamentals-layer-api-sandbox-v1/versions/6df307f2-7eaf-4885-847f-c59d9ce4f0bb
 - https://developer.argaam.com/getting-started
 
-Important access distinction: Argaam exposes separate Sandbox products for Market Data and Fundamentals. Approval or credentials for Market Data Sandbox do not establish access to Fundamentals Sandbox. Sandbox and Production credentials are distinct. The earlier Market Data Sandbox `401 Unauthorized` remains unresolved and is not evidence that Fundamentals access works or fails.
+Argaam exposes separate Sandbox products for Market Data and Fundamentals, but the application credential created for the app is shared across the two approved products in this integration. Sandbox and Production remain separate environments and credentials. Both product adapters use the same `ARGAAM_API_KEY` header value; product-specific access is still verified by endpoint response, not inferred solely from key presence.
 
 ## Integration gate
 
