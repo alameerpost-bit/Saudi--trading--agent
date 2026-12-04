@@ -65,7 +65,7 @@ def _result_ok(result, decoded):
             return False
 
     searchable = _content_text(result).lower()
-    if re.search(r"\\b(401|403|429|5\\d{2})\\b", searchable):
+    if re.search(r"\b(401|403|429|5\d{2})\b", searchable):
         return False
     if any(term in searchable for term in (
         "unauthorized", "forbidden", "access denied",
