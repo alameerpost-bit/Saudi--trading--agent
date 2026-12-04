@@ -38,6 +38,29 @@ test('HTTP API integration: health, skills, validation, security headers, CORS a
     assert.equal(invalidScreen.status, 400);
     assert.equal((await invalidScreen.json()).error, 'invalid_companies');
 
+    // Argaam routes remain read-only and validate Tadawul symbols before provider access.
+    const invalidArgaamSymbol = await fetch(`${base}/api/argaam/company/22`, { headers });
+    assert.equal(invalidArgaamSymbol.status, 400);
+    assert.equal((await invalidArgaamSymbol.json()).error, 'invalid_symbol');
+
+    const invalidFundamentalsPeriod = await fetch(`${base}/api/argaam/fundamentals/2222?period=monthly`, { headers });
+    assert.equal(invalidFundamentalsPeriod.status, 400);
+    assert.equal((await invalidFundamentalsPeriod.json()).error, 'invalid_period');
+
+    // CI has no provider secret: verify missing shared credentials fail closed without network calls.
+    if (!process.env.ARGAAM_API_KEY) {
+      for (const path of [
+        '/api/argaam/companies',
+        '/api/argaam/company/2222',
+        '/api/argaam/quote/2222',
+        '/api/argaam/fundamentals/2222'
+      ]) {
+        const response = await fetch(`${base}${path}`, { headers });
+        assert.equal(response.status, 503, `expected fail-closed response for ${path}`);
+        assert.equal((await response.json()).status, 503);
+      }
+    }
+
     // The quote-specific limiter permits 30 requests/minute; request 31 is rejected.
     let last;
     for (let i = 0; i < 31; i++) {
