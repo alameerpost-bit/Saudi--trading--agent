@@ -106,7 +106,7 @@ async def run_probe():
                 with LOCK:
                     STATE["tools_found"] = tool_names
 
-                required = {"get_market_summary", "get_quote", "get_quotes"}
+                required = {"get_market_summary", "get_quote"}
                 missing = sorted(required - set(tool_names))
                 if missing:
                     raise RuntimeError(
@@ -148,11 +148,8 @@ async def run_probe():
                         (time.perf_counter() - quote_started) * 1000, 1
                     )
 
-                # Keep the bulk request as a separate capability diagnostic.
-                quotes = await session.call_tool(
-                    "get_quotes", {"identifiers": ["2222", "1120"]}
-                )
-                checks["bulk_quotes_2222_1120"] = _check(quotes)
+                # Bulk quotes were already confirmed as plan-restricted (HTTP 403).
+                # Do not repeat a known-denied call on every diagnostic run.
 
         core_keys = (
             "tasi_market_summary",
@@ -168,8 +165,23 @@ async def run_probe():
         successful_quotes = sum(
             1 for key in quote_keys if checks.get(key, {}).get("ok", False)
         )
-        bulk_ok = checks.get("bulk_quotes_2222_1120", {}).get("ok", False)
-        if core_ok and successful_quotes == len(quote_keys) and bulk_ok:
+        delayed_quotes = []
+        quote_latencies = []
+        for key in quote_keys:
+            item = checks.get(key, {})
+            result_data = item.get("result", {})
+            if isinstance(result_data, dict) and result_data.get("is_delayed") is True:
+                delayed_quotes.append(item.get("symbol", key))
+            if isinstance(item.get("response_time_ms"), (int, float)):
+                quote_latencies.append({
+                    "symbol": item.get("symbol", key),
+                    "response_time_ms": item["response_time_ms"],
+                })
+        slowest_quote = max(
+            quote_latencies, key=lambda item: item["response_time_ms"], default=None
+        )
+        latency_values = [item["response_time_ms"] for item in quote_latencies]
+        if core_ok and successful_quotes == len(quote_keys):
             status = "passed"
         elif core_ok:
             status = "partial"
@@ -182,6 +194,21 @@ async def run_probe():
             "quote_symbols_tested": list(quote_keys),
             "successful_single_quotes": successful_quotes,
             "total_single_quotes": len(quote_keys),
+            "single_quote_latency_ms": {
+                "average": round(sum(latency_values) / len(latency_values), 1) if latency_values else None,
+                "slowest": slowest_quote,
+            },
+            "data_quality": {
+                "provider_delayed_quotes": delayed_quotes,
+                "delayed_quote_count": len(delayed_quotes),
+                "intraday_eligible": successful_quotes == len(quote_keys) and not delayed_quotes,
+            },
+            "bulk_quotes_capability": {
+                "status": "blocked_by_plan",
+                "last_observed_http_status": 403,
+                "reason": "Bulk quotes requires Starter plan or higher",
+                "retested_this_run": False,
+            },
             "provider": "SAHMK",
             "integration": "official-sahmk-mcp",
             "mode": "read_only",
