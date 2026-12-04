@@ -58,3 +58,8 @@ Before writing a live adapter:
 5. Keep the provider behind a server-side environment variable and add mocked tests before any live request is enabled.
 
 No credentials are stored in the repository. No provider request, order, or production deployment is added by this assessment.
+
+
+## Argaam Fundamentals normalization (read-only)
+
+The backend exposes the original Argaam response unchanged under `data` and adds a conservative `normalized` view using `src/saudi/argaam-fundamentals.js`. Values are mapped by statement tab to avoid collisions between identically named fields. Ambiguous cash-flow `Net Income` is retained under `netIncomeLabelReported` and is never reclassified. Suspicious zero per-share values are changed to `null` only when reported earnings and share count are positive; no EPS or book value is fabricated. The normalized output declares `usableForAutomatedFundamentalScoring: false` until units, accounting definitions, and period comparability are verified. This adapter is read-only and does not generate recommendations.
