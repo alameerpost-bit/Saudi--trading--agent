@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { screenTadawulCompanies } from './src/saudi/screener.js';
+import { normalizeArgaamFinancials } from './src/saudi/argaam-fundamentals.js';
 import { createFixedWindowRateLimiter, normalizeSahmkBaseUrl, safeProviderMessage } from './src/saudi/http-security.js';
 
 const app = express();
@@ -333,7 +334,8 @@ app.get('/api/argaam/fundamentals/:symbol', async (req, res) => {
       marketId: 1,
       period,
       retrievedAt: new Date().toISOString(),
-      normalization: 'raw_provider_response_not_yet_mapped',
+      normalization: 'conservative_v1_with_quality_flags',
+      normalized: normalizeArgaamFinancials(data, { symbol, marketId: 1 }),
       data
     });
   } catch (error) {
