@@ -48,12 +48,14 @@ test('HTTP API integration: health, skills, validation, security headers, CORS a
     assert.equal((await last.json()).error, 'rate_limit_exceeded');
     assert.ok(Number(last.headers.get('retry-after')) >= 1);
 
+    // Use a separate client IP because quote and Argaam endpoints intentionally share a limiter.
+    const argaamHeaders = { ...headers, 'X-Forwarded-For': '203.0.113.77' };
     // Argaam routes remain read-only and validate Tadawul symbols before provider access.
-    const invalidArgaamSymbol = await fetch(`${base}/api/argaam/company/22`, { headers });
+    const invalidArgaamSymbol = await fetch(`${base}/api/argaam/company/22`, { headers: argaamHeaders });
     assert.equal(invalidArgaamSymbol.status, 400);
     assert.equal((await invalidArgaamSymbol.json()).error, 'invalid_symbol');
 
-    const invalidFundamentalsPeriod = await fetch(`${base}/api/argaam/fundamentals/2222?period=monthly`, { headers });
+    const invalidFundamentalsPeriod = await fetch(`${base}/api/argaam/fundamentals/2222?period=monthly`, { headers: argaamHeaders });
     assert.equal(invalidFundamentalsPeriod.status, 400);
     assert.equal((await invalidFundamentalsPeriod.json()).error, 'invalid_period');
 
@@ -65,7 +67,7 @@ test('HTTP API integration: health, skills, validation, security headers, CORS a
         '/api/argaam/quote/2222',
         '/api/argaam/fundamentals/2222'
       ]) {
-        const response = await fetch(`${base}${path}`, { headers });
+        const response = await fetch(`${base}${path}`, { headers: argaamHeaders });
         assert.equal(response.status, 503, `expected fail-closed response for ${path}`);
         assert.equal((await response.json()).status, 503);
       }
