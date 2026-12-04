@@ -3,6 +3,7 @@ import json
 import os
 import re
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from mcp import ClientSession, StdioServerParameters
@@ -113,18 +114,39 @@ async def run_probe():
                     )
 
                 # Explicit allowlist: public market summary and quote reads only.
+                summary_started = time.perf_counter()
                 summary = await session.call_tool(
                     "get_market_summary", {"index": "TASI"}
                 )
                 checks["tasi_market_summary"] = _check(summary)
+                checks["tasi_market_summary"]["response_time_ms"] = round(
+                    (time.perf_counter() - summary_started) * 1000, 1
+                )
 
-                # Test single-symbol quotes independently; these may have
-                # different subscription requirements from the bulk endpoint.
-                for symbol, label in (("2222", "aramco_2222"), ("1120", "alrajhi_1120")):
+                # Sequential single-symbol reads only. Keep the sample modest
+                # and avoid the plan-restricted bulk endpoint for quote coverage.
+                quote_symbols = (
+                    ("2222", "aramco_2222"),
+                    ("1120", "alrajhi_1120"),
+                    ("1180", "alahli_1180"),
+                    ("1150", "alinma_1150"),
+                    ("2010", "sabic_2010"),
+                    ("7010", "stc_7010"),
+                    ("1211", "maaden_1211"),
+                    ("2280", "almarai_2280"),
+                    ("5110", "saudi_electricity_5110"),
+                    ("2350", "kayan_2350"),
+                )
+                for symbol, label in quote_symbols:
+                    quote_started = time.perf_counter()
                     quote = await session.call_tool(
                         "get_quote", {"identifier": symbol}
                     )
                     checks[label] = _check(quote)
+                    checks[label]["symbol"] = symbol
+                    checks[label]["response_time_ms"] = round(
+                        (time.perf_counter() - quote_started) * 1000, 1
+                    )
 
                 # Keep the bulk request as a separate capability diagnostic.
                 quotes = await session.call_tool(
