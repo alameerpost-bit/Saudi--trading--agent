@@ -159,9 +159,17 @@ async def run_probe():
             "aramco_2222",
             "alrajhi_1120",
         )
+        quote_keys = (
+            "aramco_2222", "alrajhi_1120", "alahli_1180", "alinma_1150",
+            "sabic_2010", "stc_7010", "maaden_1211", "almarai_2280",
+            "saudi_electricity_5110", "kayan_2350",
+        )
         core_ok = all(checks.get(key, {}).get("ok", False) for key in core_keys)
+        successful_quotes = sum(
+            1 for key in quote_keys if checks.get(key, {}).get("ok", False)
+        )
         bulk_ok = checks.get("bulk_quotes_2222_1120", {}).get("ok", False)
-        if core_ok and bulk_ok:
+        if core_ok and successful_quotes == len(quote_keys) and bulk_ok:
             status = "passed"
         elif core_ok:
             status = "partial"
@@ -171,6 +179,9 @@ async def run_probe():
         report = {
             "status": status,
             "core_checks_ok": core_ok,
+            "quote_symbols_tested": list(quote_keys),
+            "successful_single_quotes": successful_quotes,
+            "total_single_quotes": len(quote_keys),
             "provider": "SAHMK",
             "integration": "official-sahmk-mcp",
             "mode": "read_only",
