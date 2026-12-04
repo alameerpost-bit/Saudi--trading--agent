@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: argaam-sandbox-readonly-probe
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r diagnostics/requirements.txt
+    startCommand: python diagnostics/argaam_readonly_probe.py
+    autoDeployTrigger: off
+    healthCheckPath: /health
+    envVars:
+      - key: ARGAAM_API_KEY
+        fromService:
+          type: web
+          name: Saudi--trading--agent
+          envVarKey: ARGAAM_API_KEY
+      - key: ARGAAM_FUNDAMENTALS_API_KEY
+        fromService:
+          type: web
+          name: Saudi--trading--agent
+          envVarKey: ARGAAM_FUNDAMENTALS_API_KEY
+      - key: PYTHONUNBUFFERED
+        value: "1"
