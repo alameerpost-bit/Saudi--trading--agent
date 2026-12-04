@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: sahmk-mcp-readonly-probe
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r diagnostics/requirements.txt
+    startCommand: python diagnostics/sahmk_mcp_probe.py
+    autoDeployTrigger: off
+    healthCheckPath: /health
+    envVars:
+      - key: SAHMK_API_KEY
+        fromService:
+          type: web
+          name: Saudi--trading--agent
+          envVarKey: SAHMK_API_KEY
+      - key: PYTHONUNBUFFERED
+        value: "1"
