@@ -38,6 +38,16 @@ test('HTTP API integration: health, skills, validation, security headers, CORS a
     assert.equal(invalidScreen.status, 400);
     assert.equal((await invalidScreen.json()).error, 'invalid_companies');
 
+    // The quote-specific limiter permits 30 requests/minute; request 31 is rejected.
+    let last;
+    for (let i = 0; i < 31; i++) {
+      last = await fetch(`${base}/api/quote/not-a-symbol`, { headers });
+      if (i < 30) assert.equal(last.status, 400);
+    }
+    assert.equal(last.status, 429);
+    assert.equal((await last.json()).error, 'rate_limit_exceeded');
+    assert.ok(Number(last.headers.get('retry-after')) >= 1);
+
     // Argaam routes remain read-only and validate Tadawul symbols before provider access.
     const invalidArgaamSymbol = await fetch(`${base}/api/argaam/company/22`, { headers });
     assert.equal(invalidArgaamSymbol.status, 400);
@@ -61,15 +71,6 @@ test('HTTP API integration: health, skills, validation, security headers, CORS a
       }
     }
 
-    // The quote-specific limiter permits 30 requests/minute; request 31 is rejected.
-    let last;
-    for (let i = 0; i < 31; i++) {
-      last = await fetch(`${base}/api/quote/not-a-symbol`, { headers });
-      if (i < 30) assert.equal(last.status, 400);
-    }
-    assert.equal(last.status, 429);
-    assert.equal((await last.json()).error, 'rate_limit_exceeded');
-    assert.ok(Number(last.headers.get('retry-after')) >= 1);
   } finally {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
