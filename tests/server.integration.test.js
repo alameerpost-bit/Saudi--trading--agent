@@ -14,6 +14,8 @@ test('HTTP API integration: health, skills, validation, security headers, CORS a
     assert.equal(health.status, 200);
     const healthData = await health.json();
     assert.equal(healthData.tradingEnabled, false);
+    assert.equal(healthData.argaamApiKeyConfigured, Boolean(process.env.ARGAAM_API_KEY));
+    assert.equal(healthData.argaamSandboxConfigured, healthData.argaamFundamentalsSandboxConfigured, 'both Argaam products must report the same shared credential state');
     assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(health.headers.get('x-frame-options'), 'DENY');
     assert.match(health.headers.get('content-security-policy'), /default-src 'none'/);
