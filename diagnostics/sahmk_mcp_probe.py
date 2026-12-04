@@ -100,8 +100,10 @@ async def run_probe():
         )
         async with stdio_client(params) as (read_stream, write_stream):
             async with ClientSession(read_stream, write_stream) as session:
-                await session.initialize()
-                listed = await session.list_tools()
+                print("SAHMK_PROBE_STAGE=initializing_mcp", flush=True)
+                await asyncio.wait_for(session.initialize(), timeout=25)
+                print("SAHMK_PROBE_STAGE=listing_tools", flush=True)
+                listed = await asyncio.wait_for(session.list_tools(), timeout=25)
                 tool_names = sorted(tool.name for tool in listed.tools)
                 with LOCK:
                     STATE["tools_found"] = tool_names
@@ -115,8 +117,10 @@ async def run_probe():
 
                 # Explicit allowlist: public market summary and quote reads only.
                 summary_started = time.perf_counter()
-                summary = await session.call_tool(
-                    "get_market_summary", {"index": "TASI"}
+                print("SAHMK_PROBE_STAGE=tasi_summary", flush=True)
+                summary = await asyncio.wait_for(
+                    session.call_tool("get_market_summary", {"index": "TASI"}),
+                    timeout=30,
                 )
                 checks["tasi_market_summary"] = _check(summary)
                 checks["tasi_market_summary"]["response_time_ms"] = round(
@@ -139,10 +143,19 @@ async def run_probe():
                 )
                 for symbol, label in quote_symbols:
                     quote_started = time.perf_counter()
-                    quote = await session.call_tool(
-                        "get_quote", {"identifier": symbol}
-                    )
-                    checks[label] = _check(quote)
+                    print("SAHMK_PROBE_STAGE=quote_" + symbol, flush=True)
+                    try:
+                        quote = await asyncio.wait_for(
+                            session.call_tool("get_quote", {"identifier": symbol}),
+                            timeout=30,
+                        )
+                        checks[label] = _check(quote)
+                    except asyncio.TimeoutError:
+                        checks[label] = {
+                            "ok": False,
+                            "error": "request_timeout",
+                            "timeout_seconds": 30,
+                        }
                     checks[label]["symbol"] = symbol
                     checks[label]["response_time_ms"] = round(
                         (time.perf_counter() - quote_started) * 1000, 1
