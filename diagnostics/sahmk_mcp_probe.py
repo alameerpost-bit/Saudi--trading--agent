@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -21,6 +22,7 @@ STATE = {
 }
 LOCK = threading.Lock()
 
+
 def _content_text(result):
     chunks = []
     for item in getattr(result, "content", []) or []:
@@ -29,17 +31,59 @@ def _content_text(result):
             chunks.append(value)
     return "\n".join(chunks)
 
+
 def _decode_result(result):
     raw = _content_text(result)
     if not raw:
-        return {"content_type": "non_text", "is_error": bool(getattr(result, "isError", False))}
+        return {
+            "content_type": "non_text",
+            "is_error": bool(getattr(result, "isError", False)),
+        }
     try:
         return json.loads(raw)
     except Exception:
         return {"text": raw[:5000]}
 
+
+def _result_ok(result, decoded):
+    """Treat MCP errors and provider errors embedded in text/JSON as failures."""
+    if bool(getattr(result, "isError", False)):
+        return False
+
+    if isinstance(decoded, dict):
+        for key in ("error", "errors", "error_code", "errorCode"):
+            value = decoded.get(key)
+            if value not in (None, "", [], {}):
+                return False
+        status_code = decoded.get("status_code", decoded.get("statusCode", decoded.get("http_status")))
+        if isinstance(status_code, int) and status_code >= 400:
+            return False
+        status = decoded.get("status")
+        if isinstance(status, str) and status.strip().lower() in {
+            "error", "failed", "failure", "unauthorized", "forbidden"
+        }:
+            return False
+
+    searchable = _content_text(result).lower()
+    if re.search(r"\\b(401|403|429|5\\d{2})\\b", searchable):
+        return False
+    if any(term in searchable for term in (
+        "unauthorized", "forbidden", "access denied",
+        "requires starter", "requires a starter", "upgrade your plan",
+        "subscription required", "permission denied",
+    )):
+        return False
+    return True
+
+
+def _check(result):
+    decoded = _decode_result(result)
+    return {"ok": _result_ok(result, decoded), "result": decoded}
+
+
 async def run_probe():
     from datetime import datetime, timezone
+
     with LOCK:
         STATE["status"] = "running"
         STATE["started_at"] = datetime.now(timezone.utc).isoformat()
@@ -61,42 +105,67 @@ async def run_probe():
                 with LOCK:
                     STATE["tools_found"] = tool_names
 
-                required = {"get_market_summary", "get_quotes"}
+                required = {"get_market_summary", "get_quote", "get_quotes"}
                 missing = sorted(required - set(tool_names))
                 if missing:
-                    raise RuntimeError("Required read-only MCP tools missing: " + ", ".join(missing))
+                    raise RuntimeError(
+                        "Required read-only MCP tools missing: " + ", ".join(missing)
+                    )
 
-                # Explicit allowlist: only public market summary and quotes are invoked.
-                summary = await session.call_tool("get_market_summary", {"index": "TASI"})
-                checks["tasi_market_summary"] = {
-                    "ok": not bool(getattr(summary, "isError", False)),
-                    "result": _decode_result(summary),
-                }
+                # Explicit allowlist: public market summary and quote reads only.
+                summary = await session.call_tool(
+                    "get_market_summary", {"index": "TASI"}
+                )
+                checks["tasi_market_summary"] = _check(summary)
 
+                # Test single-symbol quotes independently; these may have
+                # different subscription requirements from the bulk endpoint.
+                for symbol, label in (("2222", "aramco_2222"), ("1120", "alrajhi_1120")):
+                    quote = await session.call_tool(
+                        "get_quote", {"identifier": symbol}
+                    )
+                    checks[label] = _check(quote)
+
+                # Keep the bulk request as a separate capability diagnostic.
                 quotes = await session.call_tool(
                     "get_quotes", {"identifiers": ["2222", "1120"]}
                 )
-                checks["quotes_2222_1120"] = {
-                    "ok": not bool(getattr(quotes, "isError", False)),
-                    "result": _decode_result(quotes),
-                }
+                checks["bulk_quotes_2222_1120"] = _check(quotes)
 
-        passed = all(item["ok"] for item in checks.values())
-        status = "passed" if passed else "failed"
+        core_keys = (
+            "tasi_market_summary",
+            "aramco_2222",
+            "alrajhi_1120",
+        )
+        core_ok = all(checks.get(key, {}).get("ok", False) for key in core_keys)
+        bulk_ok = checks.get("bulk_quotes_2222_1120", {}).get("ok", False)
+        if core_ok and bulk_ok:
+            status = "passed"
+        elif core_ok:
+            status = "partial"
+        else:
+            status = "failed"
+
         report = {
             "status": status,
+            "core_checks_ok": core_ok,
             "provider": "SAHMK",
             "integration": "official-sahmk-mcp",
             "mode": "read_only",
             "trading_enabled": False,
             "checks": checks,
         }
-        print("SAHMK_MCP_READONLY_REPORT=" + json.dumps(report, ensure_ascii=False, default=str), flush=True)
+        print(
+            "SAHMK_MCP_READONLY_REPORT="
+            + json.dumps(report, ensure_ascii=False, default=str),
+            flush=True,
+        )
         with LOCK:
             STATE.update(report)
     except Exception as exc:
         report = {
             "status": "failed",
+            "core_checks_ok": False,
             "provider": "SAHMK",
             "integration": "official-sahmk-mcp",
             "mode": "read_only",
@@ -105,12 +174,17 @@ async def run_probe():
             "error": str(exc)[:500],
             "checks": checks,
         }
-        print("SAHMK_MCP_READONLY_REPORT=" + json.dumps(report, ensure_ascii=False, default=str), flush=True)
+        print(
+            "SAHMK_MCP_READONLY_REPORT="
+            + json.dumps(report, ensure_ascii=False, default=str),
+            flush=True,
+        )
         with LOCK:
             STATE.update(report)
     finally:
         with LOCK:
             STATE["finished_at"] = datetime.now(timezone.utc).isoformat()
+
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
@@ -129,8 +203,12 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         print("HTTP " + (fmt % args), flush=True)
 
+
 if __name__ == "__main__":
     threading.Thread(target=lambda: asyncio.run(run_probe()), daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
-    print("Read-only SAHMK MCP diagnostic listener ready on port " + str(PORT), flush=True)
+    print(
+        "Read-only SAHMK MCP diagnostic listener ready on port " + str(PORT),
+        flush=True,
+    )
     server.serve_forever()
