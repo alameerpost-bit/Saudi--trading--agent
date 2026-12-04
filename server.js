@@ -190,9 +190,6 @@ app.get('/api/history/:symbol', async (req, res) => {
 });
 
 app.get('/api/argaam/companies', async (req, res) => {
-  if (!ARGAAM_API_KEY) {
-    return res.status(503).json({ error: 'argaam_not_configured', message: 'ARGAAM_API_KEY is not configured' });
-  }
   const page = Math.max(1, Math.min(1000, Number.parseInt(req.query.page || '1', 10) || 1));
   const pageSize = Math.max(1, Math.min(100, Number.parseInt(req.query.pageSize || '20', 10) || 20));
   const params = new URLSearchParams({
@@ -202,25 +199,9 @@ app.get('/api/argaam/companies', async (req, res) => {
     marketIds: '1'
   });
   try {
-    const response = await fetch(`${ARGAAM_BASE}/companies?${params.toString()}`, {
-      headers: { apikey: ARGAAM_API_KEY, Accept: 'application/json' },
-      signal: AbortSignal.timeout(15000)
-    });
-    const body = await response.text();
-    if (!response.ok) {
-      return res.status(502).json({
-        error: 'argaam_sandbox_unavailable',
-        status: response.status,
-        message: 'Argaam data is temporarily unavailable.'
-      });
-    }
-    let data;
-    try { data = JSON.parse(body); }
-    catch { throw new Error('Argaam response was not valid JSON'); }
-    res.json({ provider: 'ARGAAM_SANDBOX', retrievedAt: new Date().toISOString(), page, pageSize, data });
-  } catch (error) {
-    res.status(502).json({ error: 'argaam_request_failed', message: safeProviderMessage(error, 'Argaam') });
-  }
+    const data = await argaamGet('/companies', params);
+    res.json({ provider: 'ARGAAM_SANDBOX', marketId: 1, retrievedAt: new Date().toISOString(), page, pageSize, data });
+  } catch (error) { argaamError(res, error); }
 });
 
 
