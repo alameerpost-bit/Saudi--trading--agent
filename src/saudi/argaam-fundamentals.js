@@ -103,6 +103,11 @@ export function normalizeArgaamFinancials(providerResponse, context = {}) {
       cashFlowStatement.netIncomeLabelReported !== incomeStatement.netIncomeReported) {
     qualityFlags.push('cash_flow_net_income_label_differs_from_income_statement_do_not_reclassify_without_provider_definition');
   }
+  if (cashFlowStatement.freeCashFlowReported === 0 &&
+      cashFlowStatement.cashFlowsFromOperatingActivities > 0 &&
+      cashFlowStatement.cashFlowsFromInvestingActivities < 0) {
+    qualityFlags.push('free_cash_flow_zero_suspected_placeholder_preserve_raw_do_not_use_for_scoring');
+  }
 
   return {
     status: 'available',
@@ -122,7 +127,9 @@ export function normalizeArgaamFinancials(providerResponse, context = {}) {
       flags: qualityFlags,
       notes: [
         'Raw provider values are retained without assuming a currency scale.',
+        'Shares Outstanding (Million) is mapped in the provider-declared million-share unit; currency scale remains unverified.',
         'Per-share zero values are marked unavailable only when positive reported earnings and share count make zero suspicious.',
+        'A zero reported Free Cash Flow alongside positive operating cash flow and negative investing cash flow is flagged as suspect; the raw zero is preserved.',
         'The cash-flow Net Income label is preserved as reported and is not treated as net profit or pre-tax income.',
         'Financial analysis requires verified units, statement definitions, and period comparability.'
       ]
