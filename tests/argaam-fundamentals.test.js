@@ -38,6 +38,7 @@ const providerResponse = {
             { tabNameEn: 'Cash Flow Statement', fields: [
               { displayNameEn: 'Net Income', value: 702860 },
               { displayNameEn: 'Cash Flows from Operating Activities', value: 510798 },
+              { displayNameEn: 'Cash Flows from Investing Activities', value: -203902 },
               { displayNameEn: 'Free Cash Flow', value: 0 }
             ]}
           ]
@@ -72,6 +73,12 @@ test('treats suspicious zero per-share values as unavailable, without inventing 
   assert.equal(result.balanceSheet.bookValuePerShareReported, null);
   assert.ok(result.quality.flags.includes('epsReported_zero_suspected_placeholder_set_to_null'));
   assert.equal(result.incomeStatement.dilutedEpsReported, null);
+});
+
+test('flags suspicious zero free cash flow while preserving the provider-reported raw value', () => {
+  const result = normalizeArgaamFinancials(providerResponse);
+  assert.equal(result.cashFlowStatement.freeCashFlowReported, 0);
+  assert.ok(result.quality.flags.includes('free_cash_flow_zero_suspected_placeholder_preserve_raw_do_not_use_for_scoring'));
 });
 
 test('fails closed when the financial statement payload is missing or unsuccessful', () => {
