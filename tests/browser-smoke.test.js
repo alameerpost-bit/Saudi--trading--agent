@@ -117,8 +117,6 @@ test('recommendation preferences are editable, validated and persisted locally',
  await page.locator('#save-recommendation-preferences').click();
  assert.match(await page.locator('#recommendation-preferences-status').innerText(),/حُفظت التفضيلات/);
  await page.reload();
- await page.locator('#risk-modal').waitFor({state:'visible'});
- await page.locator('#save-risk').click();
  await page.locator('#open-recommendation-controls-nav').click();
  assert.equal(await page.locator('#preference-style').inputValue(),'invest');
  assert.equal(await page.locator('#preference-risk').inputValue(),'conservative');
