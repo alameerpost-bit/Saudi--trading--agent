@@ -73,8 +73,14 @@ async function refreshData(){
  renderWatchlist();if(selectedSymbol)showStock(selectedSymbol);
  const failed=results.filter(r=>r.status==="rejected").length;const now=new Date().toLocaleString("ar-SA",{dateStyle:"medium",timeStyle:"medium"});
  $("last-retrieved").textContent="آخر محاولة جلب: "+now;$("system-time").textContent=now;
- $("provider-health").textContent=marketResult.status==="fulfilled"?"استجابة الخادم متاحة":"تعذر جلب ملخص السوق";
- $("quality-health").textContent=delayed?"قراءة متأخرة — محجوبة":missingTimestamp?"توقيت غير مكتمل":"يلزم تحقق إضافي قبل التوصية";
+ const providerStatus=$("provider-health"),qualityStatus=$("quality-health");
+ providerStatus.textContent=marketResult.status==="fulfilled"?"متصل — استجابة مستلمة":"تعذر الاتصال";
+ providerStatus.closest(".system-status-item").dataset.state=marketResult.status==="fulfilled"?"good":"bad";
+ qualityStatus.textContent=delayed?"قراءة متأخرة — محجوبة":missingTimestamp?"توقيت غير مكتمل":"يلزم تحقق إضافي قبل التوصية";
+ qualityStatus.closest(".system-status-item").dataset.state=delayed||missingTimestamp?"warning":"good";
+ $("provider-health-copy").textContent=providerStatus.textContent;
+ $("quality-health-copy").textContent=qualityStatus.textContent;
+ $("system-time-copy").textContent=now;
  if(marketResult.status==="fulfilled"&&good===requestedSymbols.length&&!delayed&&!missingTimestamp){setStatus("وصلت القراءات — التوصيات ما زالت محجوبة","تم استلام البيانات، لكن لا توجد حالياً طبقة تحليل فني مكتملة ومختبرة لإصدار فرص دخول. راجع توقيت كل سهم قبل استخدام السعر.","success");}
  else{const errors=results.filter(r=>r.status==="rejected").map(r=>r.reason?.message).filter(Boolean).join(" | ");setStatus(delayed?"البيانات متأخرة":"البيانات غير مكتملة","تم استلام "+good+" من "+requestedSymbols.length+" قراءات أسهم. الطلبات المتعثرة: "+failed+". "+errors+" لا توجد فرص دخول أو توصيات في هذه الحالة.","warning");}
  button.disabled=false;button.textContent="↻ تحديث البيانات";
