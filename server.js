@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { screenTadawulCompanies } from './src/saudi/screener.js';
+import { analyzeTechnicalOpportunity } from './src/saudi/opportunity-engine.js';
+import { backtestSaudiTrendStrategy } from './src/saudi/backtest.js';
 import { normalizeArgaamFinancials } from './src/saudi/argaam-fundamentals.js';
 import { createFixedWindowRateLimiter, normalizeSahmkBaseUrl, safeProviderMessage } from './src/saudi/http-security.js';
 
@@ -19,6 +21,7 @@ const SKILL_REGISTRY = JSON.parse(readFileSync(new URL('./skills/registry.json',
 
 const allowedOrigins = new Set([
   'https://alameerpost-bit.github.io',
+  'https://saudi-trading-agent-v2-preview.onrender.com',
   ...(ALLOWED_ORIGIN || '').split(',').map(s => s.trim()).filter(Boolean)
 ]);
 app.use(cors({ origin(origin, callback) {
@@ -345,6 +348,99 @@ app.get('/api/argaam/fundamentals/:symbol', async (req, res) => {
       requestId: error.requestId || null,
       message: safeProviderMessage(error, 'Argaam Fundamentals')
     });
+  }
+});
+
+
+function firstFinite(...values) {
+  for (const value of values) {
+    const number = Number(value);
+    if (value !== null && value !== undefined && value !== '' && Number.isFinite(number)) return number;
+  }
+  return null;
+}
+
+function normalizeProviderCandles(payload) {
+  const root = payload?.data ?? payload;
+  const rows = Array.isArray(root) ? root :
+    (root?.candles ?? root?.history ?? root?.prices ?? root?.items ?? root?.data);
+  if (!Array.isArray(rows)) return [];
+  return rows.map(row => ({
+    timestamp: row?.timestamp ?? row?.datetime ?? row?.date ?? row?.time ?? null,
+    open: firstFinite(row?.open, row?.o),
+    high: firstFinite(row?.high, row?.h),
+    low: firstFinite(row?.low, row?.l),
+    close: firstFinite(row?.close, row?.c),
+    volume: firstFinite(row?.volume, row?.v)
+  }));
+}
+
+app.post('/api/opportunities/analyze', async (req, res) => {
+  const symbol = String(req.body?.symbol || '').trim();
+  if (!/^\\d{4,5}$/.test(symbol)) return res.status(400).json({ error: 'invalid_symbol' });
+  const preferences = req.body?.preferences;
+  const riskSettings = req.body?.riskSettings;
+  if (!riskSettings || !Number.isFinite(riskSettings.capitalSar) ||
+      riskSettings.capitalSar <= 0 || !Number.isFinite(riskSettings.riskPercent) ||
+      riskSettings.riskPercent < 0.1 || riskSettings.riskPercent > 5) {
+    return res.status(400).json({ error: 'invalid_risk_settings', message: 'Valid capital and risk percentage are required.' });
+  }
+  const style = preferences?.style || 'swing';
+  const interval = style === 'scalp' ? '5min' : '1d';
+  const limit = style === 'invest' ? 500 : style === 'scalp' ? 250 : 180;
+  try {
+    const [quoteResponse, marketResponse, historyResponse] = await Promise.all([
+      providerGet(`/quote/${encodeURIComponent(symbol)}/`),
+      providerGet('/market/summary/?index=TASI'),
+      providerGet(`/historical/${encodeURIComponent(symbol)}/?interval=${interval}&limit=${limit}&offset=0`)
+    ]);
+    const quote = quoteResponse?.data ?? quoteResponse;
+    const market = marketResponse?.data ?? marketResponse;
+    const candles = normalizeProviderCandles(historyResponse);
+    const result = analyzeTechnicalOpportunity({
+      symbol,
+      quote: {
+        provider: 'SAHMK',
+        price: firstFinite(quote?.price, quote?.last_price, quote?.close),
+        isDelayed: quote?.is_delayed,
+        sourceTimestamp: quote?.updated_at ?? quote?.timestamp ?? quote?.time,
+        retrievedAt: new Date().toISOString()
+      },
+      market: {
+        provider: 'SAHMK',
+        isDelayed: market?.is_delayed,
+        timestamp: market?.timestamp ?? market?.updated_at,
+        changePercent: firstFinite(market?.index_change_percent, market?.change_percent)
+      },
+      candles,
+      preferences,
+      riskSettings,
+      transactionCosts: {
+        commissionPercent: process.env.TRADING_COMMISSION_PERCENT === undefined ? NaN : Number(process.env.TRADING_COMMISSION_PERCENT),
+        slippageBps: process.env.TRADING_SLIPPAGE_BPS === undefined ? NaN : Number(process.env.TRADING_SLIPPAGE_BPS)
+      }
+    });
+    res.json({ provider: 'SAHMK', interval, retrievedAt: new Date().toISOString(), ...result });
+  } catch (error) {
+    const status = error.status === 503 ? 503 : error.status === 403 ? 403 : 502;
+    res.status(status).json({
+      error: error.status === 403 ? 'historical_data_plan_required' : 'opportunity_analysis_unavailable',
+      providerStatus: error.status || null,
+      message: safeProviderMessage(error, 'SAHMK'),
+      tradingEnabled: false
+    });
+  }
+});
+
+app.post('/api/backtest', (req, res) => {
+  const { symbol, candles, benchmarkCandles, capitalSar, riskPercent, commissionPercent, slippageBps } = req.body || {};
+  try {
+    const result = backtestSaudiTrendStrategy({
+      symbol, candles, benchmarkCandles, capitalSar, riskPercent, commissionPercent, slippageBps
+    });
+    res.json({ ...result, tradingEnabled: false });
+  } catch (error) {
+    res.status(400).json({ error: 'invalid_backtest_request', message: error.message, tradingEnabled: false });
   }
 });
 
