@@ -3,6 +3,7 @@ name: Saudi skills tests
 on:
   push:
     branches:
+      - main
       - feature/saudi-skills-integration
   pull_request:
     branches:
