@@ -67,3 +67,9 @@ test('dashboard uses the TASI ticker for index direction and keeps market breadt
   assert.match(frontend, /breadthTotal/);
   assert.doesNotMatch(frontend, /market-mood/);
 });
+
+test('entry opportunities have one dedicated page and are not duplicated as a dashboard card', () => {
+  assert.match(html, /id="opportunities"/);
+  assert.doesNotMatch(html, /id="ready-opportunities"|فرص دخول جاهزة/);
+  assert.match(html, /href="#opportunities"/);
+});
