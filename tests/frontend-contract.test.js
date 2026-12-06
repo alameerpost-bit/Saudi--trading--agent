@@ -84,3 +84,8 @@ test('system health is presented as a separate animated ticker with live status 
   assert.match(frontend, /provider-health-copy/);
   assert.match(frontend, /quality-health-copy/);
 });
+
+
+test('system status ticker appears immediately above the TASI ticker', () => {
+  assert.ok(html.indexOf('class="system-ticker"') < html.indexOf('class="market-ticker"'));
+});
