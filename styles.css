@@ -105,3 +105,5 @@ body.risk-modal-open{overflow:hidden}
 .broker-modal-actions{display:flex;justify-content:flex-start;gap:9px;flex-wrap:wrap;margin-top:16px}
 #broker-save-status{min-height:20px;line-height:1.7}
 @media(max-width:760px){.broker-modal-actions .btn{flex:1}.broker-actions{align-items:flex-start;flex-direction:column}}
+
+.opportunity-scan-item{border:1px solid var(--border);border-radius:14px;padding:14px;margin-top:12px;background:var(--panel-soft,rgba(255,255,255,.025))}.opportunity-scan-item h4{margin:0 0 10px}.opportunity-scan-item .result-grid{margin-top:8px}
