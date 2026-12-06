@@ -54,3 +54,6 @@ jobs:
 
       - if: github.event_name == 'push' && github.event.head_commit.message == 'Run one private development entry diagnostics for first group' && github.run_attempt == 1
         run: node scripts/argaam-private-evaluation.js diagnostic
+
+      - if: github.event_name == 'push' && github.event.head_commit.message == 'Run one private development entry diagnostics for second group' && github.run_attempt == 1
+        run: node scripts/argaam-private-evaluation.js diagnostic-alternate

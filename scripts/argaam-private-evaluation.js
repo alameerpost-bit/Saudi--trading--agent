@@ -21,7 +21,7 @@ const references={'2026-09-09':11015.72,'2026-09-10':11007.27};
 const received=[];
 const group=process.argv[2] ?? 'original';
 const alternate=['1150','1211','2280','5110','2350'];
-const symbols=group==='diagnostic' ? SAMPLE_SYMBOLS : group==='alternate' ? alternate : group==='original' ? SAMPLE_SYMBOLS : null;
+const symbols=group==='diagnostic-alternate' ? alternate : group==='diagnostic' ? SAMPLE_SYMBOLS : group==='alternate' ? alternate : group==='original' ? SAMPLE_SYMBOLS : null;
 if(!symbols) throw new Error('invalid_evaluation_group');
 const fail = (reason) => { throw new Error(reason); };
 function encrypted(value) {
@@ -60,7 +60,7 @@ try {
   const benchmarkCandles=await load('TASI');
   const stocks={};
   for(const symbol of symbols) stocks[symbol]=await load(symbol);
-  if(group==='diagnostic'){
+  if(group==='diagnostic'||group==='diagnostic-alternate'){
     const end=Math.floor(benchmarkCandles.length*0.7);
     const benchmark=benchmarkCandles.slice(0,end);
     const diagnostics=[];
