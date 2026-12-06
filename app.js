@@ -3,6 +3,7 @@ const API_BASE = "https://saudi-trading-agent.onrender.com";
 const WATCH_KEY = "saudi-agent-watchlist-v2";
 const RISK_KEY = "saudi-agent-risk-v1";
 const PREFERENCES_KEY = "saudi-agent-recommendation-preferences-v1";
+const BROKER_KEY = "saudi-agent-broker-settings-v1";
 const DEFAULT_PREFERENCES = Object.freeze({style:"swing",risk:"balanced",minimumRiskReward:"2",liquidity:"auto"});
 let symbols = readJSON(WATCH_KEY, ["2222"]);
 let quotes = {};
@@ -16,6 +17,45 @@ const initialRisk = hasSavedRisk ? savedRisk : { capital: 1000, risk: 1 };
 $("capital").value = initialRisk.capital;
 $("risk").value = initialRisk.risk;
 function readJSON(key, fallback){try{return JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback));}catch{return fallback;}}
+function readBrokerSettings(){
+ const saved=readJSON(BROKER_KEY,{});
+ return {name:typeof saved?.name==="string"?saved.name.trim().slice(0,100):"",url:typeof saved?.url==="string"?saved.url.trim().slice(0,500):""};
+}
+function validBrokerUrl(value){
+ if(!value)return "";
+ try{const parsed=new URL(value);return ["http:","https:"].includes(parsed.protocol)?parsed.href:"";}catch{return "";}
+}
+function renderBrokerSettings(){
+ const settings=readBrokerSettings();
+ $("broker-name").value=settings.name;
+ $("broker-url").value=settings.url;
+ $("broker-display-name").textContent=settings.name||"لم يتم ضبط اسم الوسيط";
+ $("broker-display-detail").textContent=settings.url?"الرابط المحفوظ: "+settings.url:(settings.name?"تم حفظ اسم الوسيط فقط. أضف رابط الموقع لتمكين فتحه مباشرة.":"يمكنك حفظ اسم الوسيط أو رابط موقعه. لا نطلب بيانات الدخول ولا نربط حساب التداول.");
+ $("broker-config-state").textContent=settings.name||settings.url?"تم الحفظ على هذا الجهاز":"غير مضبوط";
+ const openLink=$("open-broker-website");
+ if(settings.url){openLink.href=settings.url;openLink.hidden=false;}else{openLink.removeAttribute("href");openLink.hidden=true;}
+}
+function openBrokerModal(){
+ renderBrokerSettings();
+ $("broker-modal").hidden=false;
+ document.body.classList.add("risk-modal-open");
+ $("broker-name").focus();
+}
+function closeBrokerModal(){
+ $("broker-modal").hidden=true;
+ document.body.classList.remove("risk-modal-open");
+ $("open-broker-settings-nav").focus();
+}
+function saveBrokerSettings(){
+ const name=$("broker-name").value.trim();
+ const rawUrl=$("broker-url").value.trim();
+ if(!name&&!rawUrl){$("broker-save-status").textContent="أدخل اسم الوسيط أو رابط موقعه قبل الحفظ.";return;}
+ const url=rawUrl?validBrokerUrl(rawUrl):"";
+ if(rawUrl&&!url){$("broker-save-status").textContent="الرابط غير صالح. استخدم رابطاً كاملاً يبدأ بـ https:// أو http://.";return;}
+ try{localStorage.setItem(BROKER_KEY,JSON.stringify({name,url}));$("broker-save-status").textContent="تم حفظ إعداد الوسيط على هذا الجهاز فقط.";renderBrokerSettings();}
+ catch{$("broker-save-status").textContent="تعذر الحفظ في هذا الجهاز.";}
+}
+
 function persistWatch(){try{localStorage.setItem(WATCH_KEY,JSON.stringify(symbols));}catch{}}
 function money(value,digits=2){const n=Number(value);return Number.isFinite(n)?n.toLocaleString("en-US",{minimumFractionDigits:digits,maximumFractionDigits:digits}):"—";}
 function signed(value){const n=Number(value);return Number.isFinite(n)?(n>0?"+":"")+money(n):"—";}
@@ -228,7 +268,18 @@ function openRecommendationModal(){ $("recommendation-modal").hidden=false;docum
  $("open-risk-settings").addEventListener("click",()=>openRiskModal(false));
 $("close-risk-settings").addEventListener("click",closeRiskModal);
 $("risk-modal").addEventListener("click",event=>{if(event.target===$("risk-modal"))closeRiskModal();});
-document.addEventListener("keydown",event=>{if(event.key==="Escape"){if(!$("recommendation-modal").hidden)closeRecommendationModal();else if(!$("risk-modal").hidden)closeRiskModal();}});
+document.addEventListener("keydown",event=>{if(event.key==="Escape"){if(!$("broker-modal").hidden)closeBrokerModal();else if(!$("recommendation-modal").hidden)closeRecommendationModal();else if(!$("risk-modal").hidden)closeRiskModal();}});
+
+$("open-broker-settings-nav").addEventListener("click",openBrokerModal);
+$("open-broker-settings").addEventListener("click",openBrokerModal);
+$("close-broker-settings").addEventListener("click",closeBrokerModal);
+$("broker-modal").addEventListener("click",event=>{if(event.target===$("broker-modal"))closeBrokerModal();});
+$("save-broker-settings").addEventListener("click",saveBrokerSettings);
+$("clear-broker-settings").addEventListener("click",()=>{
+ try{localStorage.removeItem(BROKER_KEY);$("broker-save-status").textContent="تم مسح إعداد الوسيط من هذا الجهاز.";renderBrokerSettings();}
+ catch{$("broker-save-status").textContent="تعذر مسح الإعداد.";}
+});
+renderBrokerSettings();
 $("run-opportunity-analysis").addEventListener("click",runOpportunityAnalysis);
 $("save-risk").addEventListener("click",()=>{
  const capital=Number($("capital").value),risk=Number($("risk").value);
