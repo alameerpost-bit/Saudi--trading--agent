@@ -21,16 +21,10 @@ function setStatus(title,detail,kind="neutral"){const box=$("data-notice");box.d
 function updateRiskBudget(){const capital=Number($("capital").value),risk=Number($("risk").value);$("risk-budget").innerHTML=validCapital(capital)&&validRiskPercent(risk)?money(capital*risk/100)+' <small>ر.س</small>':"—";}
 function renderMarket(){
  const d=market?.data;if(!d)return;
- $("tasi-value").textContent=money(d.index_value,2);
- $("tasi-change-absolute").textContent=signed(d.index_change);
- $("tasi-change-percent").textContent=Number.isFinite(Number(d.index_change_percent))?signed(d.index_change_percent)+"%":"—";
- $("tasi-change-percent").parentElement.classList.toggle("negative",Number(d.index_change_percent)<0);
- $("tasi-state").textContent=d.is_delayed===true?"بيانات متأخرة":d.is_delayed===false?"قراءة المزود":"حالة التوقيت غير مؤكدة";
  const mood=d.market_mood;
  $("market-mood").textContent=mood==="Bullish"?"إيجابي":mood==="Bearish"?"سلبي":mood==="Neutral"?"محايد":mood||"غير محدد";
  $("market-mood-detail").textContent=mood?"تصنيف وارد من مزود البيانات، وليس توقعاً للسوق.":"لا توجد قراءة موثقة لاتجاه السوق.";
  $("advancing").textContent=d.advancing??"—";$("declining").textContent=d.declining??"—";$("unchanged").textContent=d.unchanged??"—";
- $("tasi-time").textContent="توقيت المؤشر: "+(d.timestamp||"غير متاح");
  const ticker=$("ticker-tasi-value")?.closest(".market-ticker");
  const value=money(d.index_value,2),change=signed(d.index_change),percent=Number.isFinite(Number(d.index_change_percent))?signed(d.index_change_percent)+"%":"—";
  if(ticker){
