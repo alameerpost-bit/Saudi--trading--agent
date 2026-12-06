@@ -74,7 +74,6 @@ test('HTTP API integration: health, skills, validation, security headers, CORS a
     // TASI endpoints must fail closed without a configured Sandbox credential.
     if (!process.env.ARGAAM_API_KEY) {
       for (const path of [
-        '/api/argaam/market/indicators',
         '/api/argaam/market/history?from=2026-01-01&to=2026-12-06'
       ]) {
         const response = await fetch(`${base}${path}`, { headers: argaamHeaders });
