@@ -15,7 +15,7 @@
 <a class="nav-link" href="#stocks"><span>▤</span> الأسهم والمراقبة</a>
 <a class="nav-link" href="#opportunities"><span>⌁</span> فرص الدخول <em id="opportunity-count">0</em></a>
 <button class="nav-link nav-action" id="open-recommendation-controls-nav" type="button" aria-haspopup="dialog" aria-controls="recommendation-modal"><span>◎</span> ضوابط التوصيات</button>
-<a class="nav-link" href="#broker"><span>▣</span> الوسيط المالي</a>
+<button class="nav-link nav-action" id="open-broker-settings-nav" type="button" aria-haspopup="dialog" aria-controls="broker-modal"><span>▣</span> الوسيط المالي</button>
 </nav><div class="sidebar-foot"><span class="muted">إصدار الواجهة</span><b>02.00 · Preview</b><span class="muted">الأسعار من مزود البيانات عند توفرها فقط.</span></div></aside>
 <main class="main-content">
 <section id="dashboard" class="page-section">
@@ -100,8 +100,9 @@
 <div class="recommendation-modal-footer"><span>قراءة فقط · لا تنفيذ آلي</span><button class="btn btn-primary" id="done-recommendation-controls" type="button">تم</button></div>
 </section></div>
 <section id="broker" class="page-section">
-<div class="page-heading"><div><span class="eyebrow">BROKER ACCESS</span><h2>الوسيط المالي</h2><p>مساحة محايدة للوصول إلى منصة الوسيط الذي تختاره.</p></div></div>
-<div class="panel broker-panel"><div class="broker-symbol">▣</div><div><h3>منصة الوسيط المفضلة</h3><p>لم يتم تحديد الوسيط والرابط الرسمي بعد. لن نضع روابط تخمينية أو نطلب بيانات الدخول. عند تحديد الوسيط، ستفتح أيقونته موقعه الرسمي فقط دون ربط الحساب بالتطبيق.</p><span class="status-chip">لا يوجد ربط حسابات</span></div></div>
+<div class="page-heading"><div><span class="eyebrow">BROKER ACCESS</span><h2>الوسيط المالي</h2><p>أدخل اسم الوسيط ورابط منصته بنفسك؛ لا يوجد وسيط مفروض على المستخدم.</p></div><button class="btn btn-secondary" id="open-broker-settings" type="button">⚙ ضبط الوسيط</button></div>
+<div class="panel broker-panel"><div class="broker-symbol">▣</div><div class="broker-info"><h3 id="broker-display-name">لم يتم ضبط وسيط مالي</h3><p id="broker-display-detail">يمكنك حفظ اسم الوسيط أو رابط موقعه. لا نطلب بيانات الدخول ولا نربط حساب التداول.</p><div class="broker-actions"><span class="status-chip" id="broker-config-state">غير مضبوط</span><a class="btn btn-primary" id="open-broker-website" href="#" target="_blank" rel="noopener noreferrer" hidden>فتح موقع الوسيط ↗</a></div></div></div>
 </section>
+<div class="risk-modal-backdrop" id="broker-modal" hidden><section class="risk-modal broker-modal panel" role="dialog" aria-modal="true" aria-labelledby="broker-modal-title" aria-describedby="broker-modal-description"><div class="risk-modal-heading"><div><span class="eyebrow">BROKER PREFERENCES</span><h2 id="broker-modal-title">إعداد الوسيط المالي</h2></div><button class="risk-modal-close" id="close-broker-settings" type="button" aria-label="إغلاق نافذة إعداد الوسيط">×</button></div><p id="broker-modal-description" class="muted">أدخل اسم الوسيط و/أو رابط موقعه. تحفظ البيانات على هذا الجهاز فقط، ويمكنك تعديلها لاحقاً. لا تدخل اسم المستخدم أو كلمة المرور.</p><div class="broker-form"><div><label class="field-label" for="broker-name">اسم الوسيط</label><input id="broker-name" class="field-input" type="text" maxlength="100" autocomplete="organization" placeholder="مثال: الراجحي المالية"></div><div><label class="field-label" for="broker-url">رابط موقع الوسيط</label><input id="broker-url" class="field-input" type="url" maxlength="500" inputmode="url" autocomplete="url" placeholder="https://example.com"></div></div><p id="broker-save-status" class="form-hint" role="status" aria-live="polite">أدخل الاسم أو الرابط على الأقل. لا يتم التحقق من ملكية الرابط.</p><div class="broker-modal-actions"><button class="btn btn-secondary" id="clear-broker-settings" type="button">مسح الإعداد</button><button class="btn btn-primary" id="save-broker-settings" type="button">حفظ الإعداد</button></div></section></div>
 <footer class="app-footer"><span>Saudi Trading Agent · Preview 02.00</span><span>تحليل ومتابعة فقط · ليس منصة تنفيذ تداول</span></footer>
 </main></div><script src="./app.js"></script></body></html>
