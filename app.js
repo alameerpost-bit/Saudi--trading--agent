@@ -8,9 +8,11 @@ let market = null;
 let selectedSymbol = null;
 if (!Array.isArray(symbols)) symbols = ["2222"];
 symbols = [...new Set(symbols.filter(s => /^\d{4,5}$/.test(String(s))))].slice(0,30);
-const savedRisk = readJSON(RISK_KEY, { capital: 1000, risk: 1 });
-$("capital").value = validCapital(savedRisk.capital) ? savedRisk.capital : 1000;
-$("risk").value = validRiskPercent(savedRisk.risk) ? savedRisk.risk : 1;
+const savedRisk = readJSON(RISK_KEY, null);
+let hasSavedRisk = !!savedRisk && validCapital(savedRisk.capital) && validRiskPercent(savedRisk.risk);
+const initialRisk = hasSavedRisk ? savedRisk : { capital: 1000, risk: 1 };
+$("capital").value = initialRisk.capital;
+$("risk").value = initialRisk.risk;
 function readJSON(key, fallback){try{return JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback));}catch{return fallback;}}
 function persistWatch(){try{localStorage.setItem(WATCH_KEY,JSON.stringify(symbols));}catch{}}
 function money(value,digits=2){const n=Number(value);return Number.isFinite(n)?n.toLocaleString("en-US",{minimumFractionDigits:digits,maximumFractionDigits:digits}):"—";}
@@ -95,11 +97,17 @@ $("watch-form").addEventListener("submit",event=>{
 $("symbol").addEventListener("input",()=>$("symbol").setCustomValidity(""));
 $("refresh-data").addEventListener("click",refreshData);
 $("capital").addEventListener("input",updateRiskBudget);$("risk").addEventListener("input",updateRiskBudget);
+function openRiskModal(required=false){$("risk-modal").hidden=false;document.body.classList.add("risk-modal-open");$("close-risk-settings").hidden=required;setTimeout(()=>$("capital").focus(),0);}
+function closeRiskModal(){if(!hasSavedRisk)return;$("risk-modal").hidden=true;document.body.classList.remove("risk-modal-open");$("open-risk-settings").focus();}
+$("open-risk-settings").addEventListener("click",()=>openRiskModal(false));
+$("close-risk-settings").addEventListener("click",closeRiskModal);
+$("risk-modal").addEventListener("click",event=>{if(event.target===$("risk-modal"))closeRiskModal();});
+document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!$("risk-modal").hidden)closeRiskModal();});
 $("save-risk").addEventListener("click",()=>{
  const capital=Number($("capital").value),risk=Number($("risk").value);
- if(!validCapital(capital)||!validRiskPercent(risk)){$("risk-save-status").textContent="أدخل رأس مال موجباً ونسبة مخاطرة بين 0.1% و5%.";return;}
- try{localStorage.setItem(RISK_KEY,JSON.stringify({capital,risk}));$("risk-save-status").textContent="تم حفظ إعدادات المخاطر على هذا الجهاز فقط.";}catch{$("risk-save-status").textContent="تعذر الحفظ في هذا الجهاز.";}
- updateRiskBudget();
+ if(!validCapital(capital)||!validRiskPercent(risk)){$("risk-save-status").textContent="أدخل رأس مال موجباً ونسبة مخاطرة بين 0.1% و5%." ;return;}
+ try{localStorage.setItem(RISK_KEY,JSON.stringify({capital,risk}));hasSavedRisk=true;$("risk-save-status").textContent="تم حفظ إعدادات المخاطر على هذا الجهاز فقط.";}catch{$("risk-save-status").textContent="تعذر الحفظ في هذا الجهاز.";return;}
+ updateRiskBudget();$("risk-modal-description").textContent="تم حفظ الإعدادات. يمكنك تعديلها في أي وقت من أيقونة رأس المال والمخاطر في الشريط العلوي.";closeRiskModal();
 });
 document.querySelectorAll(".nav-link").forEach(link=>link.addEventListener("click",()=>{document.querySelectorAll(".nav-link").forEach(item=>item.classList.remove("active"));link.classList.add("active");}));
 async function loadSkills(){
@@ -109,4 +117,5 @@ async function loadSkills(){
  }catch(error){host.textContent="تعذر تحميل سجل المهارات: "+error.message;}
 }
 updateRiskBudget();renderWatchlist();refreshData();loadSkills();
+if(!hasSavedRisk)openRiskModal(true);
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}));
