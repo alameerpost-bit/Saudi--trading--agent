@@ -10,7 +10,7 @@ const providerResponse = {
         statusCode: 200,
         data: {
           companyID: 3509,
-          marketID: 1,
+          marketID: 3,
           forDate: '31/12/2025',
           forYear: 2025,
           fiscalPeriod: 'YEAR',
@@ -49,7 +49,7 @@ const providerResponse = {
 };
 
 test('maps Argaam annual statement by tab and preserves reported values', () => {
-  const result = normalizeArgaamFinancials(providerResponse, { symbol: '2222', marketId: 1 });
+  const result = normalizeArgaamFinancials(providerResponse, { symbol: '2222', marketId: 3 });
   assert.equal(result.status, 'available');
   assert.equal(result.companyId, 3509);
   assert.equal(result.periodEnd, '31/12/2025');
