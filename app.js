@@ -99,10 +99,17 @@ $("refresh-data").addEventListener("click",refreshData);
 $("capital").addEventListener("input",updateRiskBudget);$("risk").addEventListener("input",updateRiskBudget);
 function openRiskModal(required=false){$("risk-modal").hidden=false;document.body.classList.add("risk-modal-open");$("close-risk-settings").hidden=required;setTimeout(()=>$("capital").focus(),0);}
 function closeRiskModal(){if(!hasSavedRisk)return;$("risk-modal").hidden=true;document.body.classList.remove("risk-modal-open");$("open-risk-settings").focus();}
-$("open-risk-settings").addEventListener("click",()=>openRiskModal(false));
+function openRecommendationModal(){ $("recommendation-modal").hidden=false;document.body.classList.add("risk-modal-open");$("close-recommendation-controls").focus(); }
+ function closeRecommendationModal(){ $("recommendation-modal").hidden=true;document.body.classList.remove("risk-modal-open");$("open-recommendation-controls").focus(); }
+ $("open-recommendation-controls").addEventListener("click",openRecommendationModal);
+ $("open-recommendation-controls-secondary").addEventListener("click",openRecommendationModal);
+ $("close-recommendation-controls").addEventListener("click",closeRecommendationModal);
+ $("done-recommendation-controls").addEventListener("click",closeRecommendationModal);
+ $("recommendation-modal").addEventListener("click",event=>{if(event.target===$("recommendation-modal"))closeRecommendationModal();});
+ $("open-risk-settings").addEventListener("click",()=>openRiskModal(false));
 $("close-risk-settings").addEventListener("click",closeRiskModal);
 $("risk-modal").addEventListener("click",event=>{if(event.target===$("risk-modal"))closeRiskModal();});
-document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!$("risk-modal").hidden)closeRiskModal();});
+document.addEventListener("keydown",event=>{if(event.key==="Escape"){if(!$("recommendation-modal").hidden)closeRecommendationModal();else if(!$("risk-modal").hidden)closeRiskModal();}});
 $("save-risk").addEventListener("click",()=>{
  const capital=Number($("capital").value),risk=Number($("risk").value);
  if(!validCapital(capital)||!validRiskPercent(risk)){$("risk-save-status").textContent="أدخل رأس مال موجباً ونسبة مخاطرة بين 0.1% و5%." ;return;}
