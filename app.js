@@ -118,6 +118,7 @@ async function runOpportunityAnalysis(){
    riskSettings:{capitalSar:Number($("capital").value),riskPercent:Number($("risk").value)}
   })});
   const result=await response.json().catch(()=>({}));
+  if(response.status===404)throw new Error("واجهة تحليل الفرص الجديدة لم تُنشر على خادم المعاينة بعد؛ لم تصدر أي توصية.");
   if(!response.ok)throw new Error(result.message||result.error||("HTTP "+response.status));
   renderOpportunityResult(result);
   $("opportunity-analysis-status").textContent=result.eligible?"اكتمل التحليل. المرشح يحتاج موافقتك ولا يوجد تنفيذ تلقائي.":"اكتمل الفحص دون إصدار توصية دخول.";
