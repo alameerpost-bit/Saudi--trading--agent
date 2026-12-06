@@ -28,7 +28,9 @@ test('opportunity API validates symbol and requires capital and risk settings', 
         body: JSON.stringify({ symbol: '2222', preferences: { style: 'swing' }, riskSettings: { capitalSar: 1000, riskPercent: 1 } })
       });
       assert.equal(unavailable.status, 503);
-      assert.equal((await unavailable.json()).tradingEnabled, false);
+      const unavailableBody = await unavailable.json();
+      assert.equal(unavailableBody.error, 'transaction_cost_model_not_configured');
+      assert.equal(unavailableBody.tradingEnabled, false);
     }
   } finally {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
