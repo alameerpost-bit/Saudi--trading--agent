@@ -73,3 +73,14 @@ test('entry opportunities have one dedicated page and are not duplicated as a da
   assert.doesNotMatch(html, /id="ready-opportunities"|فرص دخول جاهزة/);
   assert.match(html, /href="#opportunities"/);
 });
+
+
+test('system health is presented as a separate animated ticker with live status fields', () => {
+  assert.match(html, /class="system-ticker"/);
+  assert.match(html, /id="provider-health"/);
+  assert.match(html, /id="quality-health"/);
+  assert.match(html, /id="system-time"/);
+  assert.doesNotMatch(html, /class="health-grid"|class="health-item"/);
+  assert.match(frontend, /provider-health-copy/);
+  assert.match(frontend, /quality-health-copy/);
+});
