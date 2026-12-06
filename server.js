@@ -16,6 +16,8 @@ const PORT = process.env.PORT || 3000;
 const API_KEY = process.env.SAHMK_API_KEY;
 const ARGAAM_API_KEY = process.env.ARGAAM_API_KEY; // Shared read-only credential for both Argaam Sandbox products
 const ARGAAM_BASE = 'https://api-sandbox.argaam.com/api/v1.1';
+const ARGAAM_PRODUCTION_API_KEY = process.env.ARGAAM_PRODUCTION_API_KEY;
+const ARGAAM_PRODUCTION_BASE = 'https://api.argaam.com/api/v1.1';
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN;
 const BASE = normalizeSahmkBaseUrl(process.env.SAHMK_BASE_URL);
 const SKILL_REGISTRY = JSON.parse(readFileSync(new URL('./skills/registry.json', import.meta.url), 'utf8'));
@@ -103,6 +105,8 @@ app.get('/api/health', (_req, res) => res.json({
   // Compatibility flags: both products intentionally share the same application credential.
   argaamSandboxConfigured: Boolean(ARGAAM_API_KEY),
   argaamFundamentalsSandboxConfigured: Boolean(ARGAAM_API_KEY),
+  argaamMarketDataProductionConfigured: Boolean(ARGAAM_PRODUCTION_API_KEY),
+  argaamMarketDataProductionBase: ARGAAM_PRODUCTION_API_KEY ? 'https://api.argaam.com' : null,
   tradingEnabled: false,
   serverTime: new Date().toISOString()
 }));
@@ -358,6 +362,37 @@ async function argaamGet(path, params = {}, product = 'Market Data') {
   catch { throw new Error(`Argaam ${product} response was not valid JSON.`); }
 }
 
+async function argaamProductionGet(path, params = {}, product = 'Market Data') {
+  if (!ARGAAM_PRODUCTION_API_KEY) {
+    const error = new Error('ARGAAM_PRODUCTION_API_KEY is not configured');
+    error.status = 503;
+    throw error;
+  }
+  const query = params instanceof URLSearchParams ? params.toString() : new URLSearchParams(params).toString();
+  let response;
+  try {
+    response = await fetch(`${ARGAAM_PRODUCTION_BASE}${path}${query ? `?${query}` : ''}`, {
+      headers: { apikey: ARGAAM_PRODUCTION_API_KEY, Accept: 'application/json' },
+      signal: AbortSignal.timeout(15000)
+    });
+  } catch (cause) {
+    const error = new Error(cause?.name === 'TimeoutError'
+      ? `Argaam Production ${product} request timed out after 15 seconds.`
+      : `Could not connect to Argaam Production ${product}.`);
+    error.cause = cause;
+    throw error;
+  }
+  const body = await response.text();
+  if (!response.ok) {
+    const error = new Error(`Argaam Production ${product} returned HTTP ${response.status}`);
+    error.status = response.status;
+    error.requestId = response.headers.get('x-request-id') || null;
+    throw error;
+  }
+  try { return body ? JSON.parse(body) : {}; }
+  catch { throw new Error(`Argaam Production ${product} response was not valid JSON.`); }
+}
+
 function validSymbol(req, res) {
   const symbol = String(req.params.symbol || '').trim();
   if (!/^\d{4,5}$/.test(symbol)) {
@@ -565,20 +600,21 @@ app.post('/api/opportunities/analyze', async (req, res) => {
   }
 
   let argaamCandidate = null;
-  if (quotaExhausted && ARGAAM_API_KEY) {
+  if (quotaExhausted && ARGAAM_PRODUCTION_API_KEY) {
     try {
       const today = new Date(nowMs).toISOString().slice(0, 10);
       const from = new Date(nowMs - 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
       const [identity, quotePayload, marketPayload, historyPayload] = await Promise.all([
-        argaamGet(`/companies/by-symbol/${encodeURIComponent(symbol)}`, new URLSearchParams({ marketId: String(ARGAAM_TADAWUL_MARKET_ID) })),
-        argaamGet(`/companies/${encodeURIComponent(symbol)}/price/intraday`, argaamParams({})),
-        argaamGet(`/markets/${ARGAAM_TADAWUL_MARKET_ID}/data`, new URLSearchParams()),
-        argaamGet(`/companies/${encodeURIComponent(symbol)}/price/history`, argaamParams({ from, to: today }))
+        argaamProductionGet(`/companies/by-symbol/${encodeURIComponent(symbol)}`, new URLSearchParams({ marketId: String(ARGAAM_TADAWUL_MARKET_ID) })),
+        argaamProductionGet(`/companies/${encodeURIComponent(symbol)}/price/intraday`, argaamParams({})),
+        argaamProductionGet(`/markets/${ARGAAM_TADAWUL_MARKET_ID}/quote`, new URLSearchParams()),
+        argaamProductionGet(`/companies/${encodeURIComponent(symbol)}/price/history`, argaamParams({ from, to: today }))
       ]);
       argaamCandidate = normalizeArgaamMarketCandidate({
         symbol, identity, quotePayload, marketPayload,
         candles: normalizeProviderCandles(historyPayload),
-        retrievedAt: new Date().toISOString()
+        retrievedAt: new Date().toISOString(),
+        provider: 'ARGAAM_PRODUCTION'
       });
     } catch {
       argaamCandidate = null;
@@ -622,7 +658,7 @@ app.post('/api/opportunities/analyze', async (req, res) => {
     interval,
     retrievedAt: new Date().toISOString(),
     sourceChecks: selection.checks,
-    fallbackUsed: selection.provider === 'ARGAAM_SANDBOX',
+    fallbackUsed: selection.provider === 'ARGAAM_PRODUCTION',
     quotaExhausted,
     ...result
   });
