@@ -465,20 +465,6 @@ app.get('/api/argaam/market/summary', async (_req, res) => {
 });
 
 
-// TASI-specific read-only endpoints. Argaam documents marketId=1 for Saudi Tadawul.
-app.get('/api/argaam/market/indicators', async (_req, res) => {
-  try {
-    const data = await argaamGet(`/markets/${ARGAAM_TADAWUL_MARKET_ID}/indicators`, new URLSearchParams());
-    res.json({
-      provider: 'ARGAAM_SANDBOX',
-      marketId: ARGAAM_TADAWUL_MARKET_ID,
-      benchmark: 'TASI',
-      retrievedAt: new Date().toISOString(),
-      data
-    });
-  } catch (error) { argaamError(res, error); }
-});
-
 app.get('/api/argaam/market/history', async (req, res) => {
   const from = String(req.query.from || '').trim();
   const to = String(req.query.to || '').trim();
