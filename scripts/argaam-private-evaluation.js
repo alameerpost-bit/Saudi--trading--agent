@@ -18,6 +18,9 @@ const BASE = 'https://saudi-trading-agent.onrender.com';
 const from='2024-01-01', to='2026-11-30';
 const references={'2026-09-09':11015.72,'2026-09-10':11007.27};
 const received=[];
+const group=process.argv[2] ?? 'original';
+const symbols=group==='alternate' ? ['1150','1211','2280','5110','2350'] : group==='original' ? SAMPLE_SYMBOLS : null;
+if(!symbols) throw new Error('invalid_evaluation_group');
 const fail = (reason) => { throw new Error(reason); };
 function encrypted(value) {
   const key=randomBytes(32), iv=randomBytes(12);
@@ -54,14 +57,14 @@ async function load(symbol) {
 try {
   const benchmarkCandles=await load('TASI');
   const stocks={};
-  for(const symbol of SAMPLE_SYMBOLS) stocks[symbol]=await load(symbol);
+  for(const symbol of symbols) stocks[symbol]=await load(symbol);
   const assumptions={capitalSar:1000,riskPercent:1,slippageBps:10,provenance:'ARGAAM_SANDBOX_PRIVATE_EVALUATION',privateEvaluation:true};
   const primary=backtestPortfolio({stocks,benchmarkCandles,...assumptions,commissionPercent:0});
   const costs=backtestPortfolio({stocks,benchmarkCandles,...assumptions,commissionPercent:0.155});
   const trim=r=>({resultType:r.resultType,evaluationAllowed:r.evaluationAllowed,train:{period:r.train.period,summary:r.train.summary,stocks:r.train.stocks},test:{period:r.test.period,summary:r.test.summary,stocks:r.test.stocks}});
-  console.log('PRIVATE_EVALUATION_ENCRYPTED='+encrypted({ok:true,from,to,received,assumptions,primary:trim(primary),costs:trim(costs),costCommissionPercent:0.155,limitations:['Sandbox; two reference closes only','Corporate-action price adjustments and dividends not independently verified','Five fixed stocks; not a full-market result','Long-only swing strategy, equal sleeves, no optimization']}));
+  console.log('PRIVATE_EVALUATION_ENCRYPTED='+encrypted({ok:true,group,from,to,received,assumptions,primary:trim(primary),costs:trim(costs),costCommissionPercent:0.155,limitations:['Sandbox; two reference closes only','Corporate-action price adjustments and dividends not independently verified','Five fixed stocks; not a full-market result','Long-only swing strategy, equal sleeves, no optimization']}));
 } catch(error) {
   const message=String(error?.message??'error');
   const safe=/^(http_\d+_[A-Z0-9]+|wrapper_mismatch_[A-Z0-9]+|identity_or_history_missing_[A-Z0-9]+|off_calendar_[A-Z0-9]+|benchmark_identity_mismatch|benchmark_reference_mismatch_\d{4}-\d{2}-\d{2}|company_identity_mismatch_[A-Z0-9]+|aramco_identity_mismatch|insufficient_sessions_[A-Z0-9]+|coverage_shorter_than_requested_[A-Z0-9]+|exact_session_alignment_required|invalid_or_duplicate_ohlcv|market_id_mismatch|invalid_history_envelope|missing_history_rows|invalid_trading_date|date_outside_requested_range)$/.test(message)?message:'unclassified_failure';
-  console.log('PRIVATE_EVALUATION_ENCRYPTED='+encrypted({ok:false,reason:safe,received}));process.exitCode=1;
+  console.log('PRIVATE_EVALUATION_ENCRYPTED='+encrypted({ok:false,group,reason:safe,received}));process.exitCode=1;
 }
