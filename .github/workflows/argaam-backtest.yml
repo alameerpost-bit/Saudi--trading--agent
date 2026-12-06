@@ -7,6 +7,7 @@ on:
       - 'src/saudi/*backtest.js'
       - 'src/saudi/argaam-history.js'
       - 'scripts/argaam-backtest.js'
+      - 'scripts/argaam-private-evaluation.js'
       - 'tests/*backtest.test.js'
   workflow_dispatch:
     inputs:
@@ -43,3 +44,6 @@ jobs:
         env:
           ARGAAM_API_KEY: ${{ secrets.ARGAAM_API_KEY }}
         run: node scripts/argaam-backtest.js sandbox-tasi-probe
+
+      - if: github.event_name == 'push' && github.event.head_commit.message == 'Run one private sandbox portfolio evaluation' && github.run_attempt == 1
+        run: node scripts/argaam-private-evaluation.js

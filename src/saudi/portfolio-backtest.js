@@ -5,8 +5,9 @@ const round = n => Number(n.toFixed(2));
 
 // Independent equal-capital sleeves; never shares cash or rebalances across stocks.
 // All sleeves use the very same sessions, and the untouched test window starts flat.
-export function backtestPortfolio({ stocks, benchmarkCandles, capitalSar, riskPercent, commissionPercent, slippageBps, provenance }) {
-  if (provenance !== 'SYNTHETIC_FIXTURE') throw new Error('historical_market_evaluation_not_authorized');
+export function backtestPortfolio({ stocks, benchmarkCandles, capitalSar, riskPercent, commissionPercent, slippageBps, provenance, privateEvaluation = false }) {
+  const provisional = provenance === 'ARGAAM_SANDBOX_PRIVATE_EVALUATION' && privateEvaluation === true;
+  if (provenance !== 'SYNTHETIC_FIXTURE' && !provisional) throw new Error('historical_market_evaluation_not_authorized');
   const symbols = Object.keys(stocks ?? {}).sort();
   if (symbols.length < 2) throw new Error('multiple_stocks_required');
   const n = benchmarkCandles?.length;
@@ -40,7 +41,7 @@ export function backtestPortfolio({ stocks, benchmarkCandles, capitalSar, riskPe
         transactionCostsSar: round(results.reduce((sum, r) => sum + r.summary.transactionCostsSar, 0)) },
       stocks: results.map(r => ({ symbol: r.symbol, ...r.summary })), equityCurve: curve };
   };
-  return { provenance, evaluationAllowed: false, resultType: 'synthetic_technical_check_not_investment_evidence',
+  return { provenance, evaluationAllowed: false, resultType: provisional ? 'private_sandbox_provisional_not_investment_evidence' : 'synthetic_technical_check_not_investment_evidence',
     allocation: 'equal_initial_capital_independent_sleeves', trainFraction: 0.7,
     train: run(50, split), test: run(split, n) };
 }

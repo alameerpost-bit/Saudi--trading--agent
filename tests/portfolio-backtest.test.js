@@ -83,3 +83,11 @@ test('TASI-only probe uses one request and emits comparison statuses without pro
   assert.deepEqual(result.diagnostics[0].checks,[{date:'2026-09-09',status:'matched'},{date:'2026-09-10',status:'mismatch'}]);
   assert.ok(!JSON.stringify(result).includes('closeValue'));
 });
+
+test('private provisional Sandbox evaluation requires explicit opt-in and remains non-investment evidence', () => {
+  const input = {...fixture(),provenance:'ARGAAM_SANDBOX_PRIVATE_EVALUATION'};
+  assert.throws(()=>backtestPortfolio(input), /not_authorized/);
+  const result=backtestPortfolio({...input,privateEvaluation:true});
+  assert.equal(result.evaluationAllowed,false);
+  assert.equal(result.resultType,'private_sandbox_provisional_not_investment_evidence');
+});
