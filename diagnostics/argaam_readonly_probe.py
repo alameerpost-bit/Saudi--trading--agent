@@ -114,6 +114,8 @@ def run_probe():
         "market_1_comparison": request("/markets/1/data", key),
         "company_2222_market_3": request("/companies/by-symbol/2222?marketId=3", key),
         "quote_2222_market_3": request("/companies/2222/price?marketId=3", key),
+        "intraday_2222_market_3": request("/companies/2222/price/intraday?marketId=3", key),
+        "history_2222_market_3": request("/companies/2222/price/history?marketId=3&from=2026-12-01&to=2026-12-06", key),
         "company_2222_market_1": request("/companies/by-symbol/2222?marketId=1", key),
         "quote_2222_market_1": request("/companies/2222/price?marketId=1", key),
         "fundamentals_2222_market_3": request("/companies/2222/financials?marketId=3&period=annual", key, "fundamentals"),
