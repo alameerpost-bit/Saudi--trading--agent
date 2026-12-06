@@ -14,10 +14,13 @@ test('all frontend DOM references resolve to published HTML elements', () => {
 });
 
 test('dashboard navigation exposes every agreed product area', () => {
-  for (const id of ['dashboard','opportunities','stocks','broker']) {
+  for (const id of ['dashboard','opportunities','stocks']) {
     assert.match(html, new RegExp('id="' + id + '"'));
     assert.match(html, new RegExp('href="#' + id + '"'));
   }
+  // The broker area is a settings dialog opened from a nav button, not a hash link.
+  assert.match(html, /id="broker"/);
+  assert.match(html, /id="open-broker-settings-nav"/);
   assert.match(html, /id="open-recommendation-controls-nav"/);
   assert.doesNotMatch(html, /id="roadmap"|href="#roadmap"|خارطة التطوير/);
   assert.doesNotMatch(html, /class="panel skills-panel"|id="skills-list"|المهارات التحليلية/);
