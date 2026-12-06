@@ -43,8 +43,8 @@ test('fixed-window limiter blocks requests above the configured threshold', () =
 });
 
 
-test('Sahm daily quota exhaustion blocks requests until the next Riyadh day', () => {
-  let now = Date.parse('2026-12-06T08:00:00.000Z'); // 11:00 Riyadh
+test('Sahm daily quota exhaustion uses a full cooldown and requires a successful recovery probe', () => {
+  let now = Date.parse('2026-12-06T08:00:00.000Z');
   const guard = createDailyQuotaGuard({ clock: () => now });
   const blocked = guard.recordResponse({
     status: 403,
@@ -52,18 +52,24 @@ test('Sahm daily quota exhaustion blocks requests until the next Riyadh day', ()
   });
   assert.equal(blocked.blocked, true);
   assert.equal(blocked.reason, 'daily_quota_exhausted');
-  assert.equal(blocked.retryAt, '2026-12-06T21:00:00.000Z');
+  assert.equal(blocked.retryAt, '2026-12-07T08:00:00.000Z');
   assert.equal(guard.getStatus().blocked, true);
+
   const successfulHttpErrorPayload = createDailyQuotaGuard({ clock: () => now });
   assert.equal(successfulHttpErrorPayload.recordResponse({
-    status: 200, body: { message: "You've reached your API limit for today." }
+    status: 200, body: "You've reached your API limit for today."
   }).reason, 'daily_quota_exhausted');
-  now = Date.parse('2026-12-06T20:59:59.000Z');
-  assert.equal(guard.getStatus().blocked, true);
-  now = Date.parse('2026-12-06T21:00:00.000Z');
-  assert.equal(guard.getStatus().blocked, false);
-});
 
+  now = Date.parse('2026-12-07T08:00:00.000Z');
+  const recovery = guard.getStatus();
+  assert.equal(recovery.blocked, false);
+  assert.equal(recovery.recoveryProbeRequired, true);
+  const stillRequiresProbe = guard.recordResponse({ status: 502, body: 'Temporary upstream error' });
+  assert.equal(stillRequiresProbe.recoveryProbeRequired, true);
+  const recovered = guard.recordResponse({ status: 200, body: { timestamp: '2026-12-07T08:00:01Z' } });
+  assert.equal(recovered.blocked, false);
+  assert.equal(recovered.recoveryProbeRequired, false);
+});
 test('Sahm generic HTTP 429 honors Retry-After without classifying it as daily quota', () => {
   let now = Date.parse('2026-12-06T08:00:00.000Z');
   const guard = createDailyQuotaGuard({ clock: () => now });
