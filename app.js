@@ -76,8 +76,8 @@ async function refreshData(){
  const providerStatus=$("provider-health"),qualityStatus=$("quality-health");
  providerStatus.textContent=marketResult.status==="fulfilled"?"متصل — استجابة مستلمة":"تعذر الاتصال";
  providerStatus.closest(".system-status-item").dataset.state=marketResult.status==="fulfilled"?"good":"bad";
- qualityStatus.textContent=delayed?"قراءة متأخرة — محجوبة":missingTimestamp?"توقيت غير مكتمل":"يلزم تحقق إضافي قبل التوصية";
- qualityStatus.closest(".system-status-item").dataset.state=delayed||missingTimestamp?"warning":"good";
+ qualityStatus.textContent=delayed?"قراءة متأخرة — محجوبة":missingTimestamp?"توقيت غير مكتمل":"استلام ناجح — التحقق الفني مطلوب";
+ qualityStatus.closest(".system-status-item").dataset.state="warning";
  $("provider-health-copy").textContent=providerStatus.textContent;
  $("quality-health-copy").textContent=qualityStatus.textContent;
  $("system-time-copy").textContent=now;
