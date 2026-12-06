@@ -1,6 +1,7 @@
 // One-off evaluation: no raw provider data or plaintext performance in Actions.
 import { createCipheriv, randomBytes, publicEncrypt, constants } from 'node:crypto';
 import { normalizeArgaamHistory, SAMPLE_SYMBOLS, MARKET_ID } from '../src/saudi/argaam-history.js';
+import { backtestSaudiTrendStrategy } from '../src/saudi/backtest.js';
 import { backtestPortfolio } from '../src/saudi/portfolio-backtest.js';
 
 const publicKey = `-----BEGIN PUBLIC KEY-----
@@ -19,7 +20,8 @@ const from='2024-01-01', to='2026-11-30';
 const references={'2026-09-09':11015.72,'2026-09-10':11007.27};
 const received=[];
 const group=process.argv[2] ?? 'original';
-const symbols=group==='alternate' ? ['1150','1211','2280','5110','2350'] : group==='original' ? SAMPLE_SYMBOLS : null;
+const alternate=['1150','1211','2280','5110','2350'];
+const symbols=group==='diagnostic' ? [...SAMPLE_SYMBOLS,...alternate] : group==='alternate' ? alternate : group==='original' ? SAMPLE_SYMBOLS : null;
 if(!symbols) throw new Error('invalid_evaluation_group');
 const fail = (reason) => { throw new Error(reason); };
 function encrypted(value) {
@@ -58,13 +60,43 @@ try {
   const benchmarkCandles=await load('TASI');
   const stocks={};
   for(const symbol of symbols) stocks[symbol]=await load(symbol);
+  if(group==='diagnostic'){
+    const end=Math.floor(benchmarkCandles.length*0.7);
+    const benchmark=benchmarkCandles.slice(0,end);
+    const diagnostics=[];
+    for(const symbol of symbols){
+      if(stocks[symbol].length!==benchmarkCandles.length || !stocks[symbol].every((c,i)=>c.timestamp===benchmarkCandles[i].timestamp)) fail('exact_session_alignment_required');
+      const counts={decisions:0,eligible:0,reasons:{},soleReasons:{},checksFailed:{},blocked:0,technicallyEligibleIgnoringSize:0};
+      const inc=(obj,k)=>obj[k]=(obj[k]??0)+1;
+      const result=backtestSaudiTrendStrategy({symbol,candles:stocks[symbol].slice(0,end),benchmarkCandles:benchmark,capitalSar:200,riskPercent:1,commissionPercent:0,slippageBps:10,onDecision(d){
+        counts.decisions++;
+        if(d.eligible) counts.eligible++;
+        if(d.status==='BLOCKED') counts.blocked++;
+        if(d.reasons.every(r=>r==='position_size_below_one_share')) counts.technicallyEligibleIgnoringSize++;
+        for(const reason of d.reasons) inc(counts.reasons,reason);
+        if(d.reasons.length===1) inc(counts.soleReasons,d.reasons[0]);
+        for(const check of d.checks) if(!check.passed) inc(counts.checksFailed,check.name);
+      }});
+      const exits={};
+      const durations=[];
+      const dateIndex=new Map(benchmark.map((c,i)=>[c.timestamp,i]));
+      for(const t of result.trades){
+        inc(exits,t.exitReason);
+        durations.push(dateIndex.get(t.exitDate)-dateIndex.get(t.entryDate)+1);
+      }
+      diagnostics.push({symbol,...counts,notEvaluatedWhileHolding:end-50-counts.decisions,trades:result.summary.trades,wins:result.summary.wins,losses:result.summary.losses,exits,durations,netReturnPercent:result.summary.netStrategyReturnPercent,averageWinSar:result.summary.averageWinSar,averageLossSar:result.summary.averageLossSar});
+    }
+    console.log('PRIVATE_EVALUATION_ENCRYPTED='+encrypted({ok:true,group,developmentPeriod:{from:benchmark[50].timestamp,to:benchmark.at(-1).timestamp},sessions:end-50,diagnostics}));
+  } else {
   const assumptions={capitalSar:1000,riskPercent:1,slippageBps:10,provenance:'ARGAAM_SANDBOX_PRIVATE_EVALUATION',privateEvaluation:true};
   const primary=backtestPortfolio({stocks,benchmarkCandles,...assumptions,commissionPercent:0});
   const costs=backtestPortfolio({stocks,benchmarkCandles,...assumptions,commissionPercent:0.155});
   const trim=r=>({resultType:r.resultType,evaluationAllowed:r.evaluationAllowed,train:{period:r.train.period,summary:r.train.summary,stocks:r.train.stocks},test:{period:r.test.period,summary:r.test.summary,stocks:r.test.stocks}});
   console.log('PRIVATE_EVALUATION_ENCRYPTED='+encrypted({ok:true,group,from,to,received,assumptions,primary:trim(primary),costs:trim(costs),costCommissionPercent:0.155,limitations:['Sandbox; two reference closes only','Corporate-action price adjustments and dividends not independently verified','Five fixed stocks; not a full-market result','Long-only swing strategy, equal sleeves, no optimization']}));
+  }
 } catch(error) {
   const message=String(error?.message??'error');
   const safe=/^(http_\d+_[A-Z0-9]+|wrapper_mismatch_[A-Z0-9]+|identity_or_history_missing_[A-Z0-9]+|off_calendar_[A-Z0-9]+|benchmark_identity_mismatch|benchmark_reference_mismatch_\d{4}-\d{2}-\d{2}|company_identity_mismatch_[A-Z0-9]+|aramco_identity_mismatch|insufficient_sessions_[A-Z0-9]+|coverage_shorter_than_requested_[A-Z0-9]+|exact_session_alignment_required|invalid_or_duplicate_ohlcv|market_id_mismatch|invalid_history_envelope|missing_history_rows|invalid_trading_date|date_outside_requested_range)$/.test(message)?message:'unclassified_failure';
   console.log('PRIVATE_EVALUATION_ENCRYPTED='+encrypted({ok:false,group,reason:safe,received}));process.exitCode=1;
 }
+

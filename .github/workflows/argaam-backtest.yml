@@ -50,3 +50,7 @@ jobs:
 
       - if: github.event_name == 'push' && github.event.head_commit.message == 'Run one alternate stock group private evaluation' && github.run_attempt == 1
         run: node scripts/argaam-private-evaluation.js alternate
+
+
+      - if: github.event_name == 'push' && github.event.head_commit.message == 'Run one private development entry diagnostics' && github.run_attempt == 1
+        run: node scripts/argaam-private-evaluation.js diagnostic

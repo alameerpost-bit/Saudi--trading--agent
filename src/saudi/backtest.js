@@ -35,7 +35,7 @@ function validateSeries(candles, benchmarkCandles) {
 export function backtestSaudiTrendStrategy(input = {}) {
   const {
     symbol, candles, benchmarkCandles, capitalSar, riskPercent,
-    commissionPercent, slippageBps, evaluationStartIndex = 50,
+    commissionPercent, slippageBps, evaluationStartIndex = 50, onDecision,
     preferences = { style: 'swing', risk: 'balanced', minimumRiskReward: '2', liquidity: 'auto' }
   } = input;
 
@@ -139,6 +139,9 @@ export function backtestSaudiTrendStrategy(input = {}) {
           preferences,
           riskSettings: { capitalSar: equity, riskPercent }
         }, { nowMs: decisionTime });
+
+        // Read-only diagnostics: copy only the decision metadata, never prices.
+        onDecision?.({ eligible: replay.eligible, status: replay.status, reasons: [...replay.reasons], checks: replay.checks?.map(({name, passed}) => ({name, passed})) ?? [] });
 
         if (replay.eligible && replay.recommendation) {
           eligibleSignals++;

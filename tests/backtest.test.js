@@ -81,3 +81,14 @@ test('commission and slippage are applied in execution simulation, not to recomm
   assert.ok(withCosts.summary.transactionCostsSar >= baseline.summary.transactionCostsSar);
   assert.ok(withCosts.summary.netStrategyReturnPercent <= withCosts.summary.grossStrategyReturnPercent);
 });
+
+test('decision observer reports eligibility and reasons without changing replay', () => {
+  const input = fixture();
+  const baseline = backtestSaudiTrendStrategy(input);
+  const decisions = [];
+  const observed = backtestSaudiTrendStrategy({...input, onDecision: d => decisions.push(d)});
+  assert.deepEqual(observed, baseline);
+  assert.equal(decisions.filter(d => d.eligible).length, baseline.summary.eligibleSignals);
+  assert.ok(decisions.every(d => Array.isArray(d.reasons) && Array.isArray(d.checks)));
+  assert.ok(decisions.length <= input.candles.length - 50);
+});
