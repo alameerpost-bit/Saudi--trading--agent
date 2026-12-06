@@ -27,12 +27,11 @@ function fixture(overrides = {}) {
     candles,
     preferences: { style: 'swing', risk: 'balanced', minimumRiskReward: '2', liquidity: 'auto' },
     riskSettings: { capitalSar: 10000, riskPercent: 1 },
-    transactionCosts: { commissionPercent: 0.15, slippageBps: 10 },
     ...overrides
   };
 }
 
-test('produces a user-approval candidate only from fresh verified data and complete assumptions', () => {
+test('produces a user-approval candidate from fresh verified market data without broker costs', () => {
   const result = analyzeTechnicalOpportunity(fixture(), { nowMs });
   assert.equal(result.tradingEnabled, false);
   assert.equal(result.userApprovalRequired, true);
@@ -80,10 +79,12 @@ test('investment style requires fundamentals explicitly approved for automated s
   assert.equal(result.eligible, false);
 });
 
-test('missing transaction cost assumptions blocks position sizing and recommendations', () => {
-  const result = analyzeTechnicalOpportunity(fixture({ transactionCosts: null }), { nowMs });
-  assert.ok(result.reasons.includes('verified_commission_and_slippage_assumptions_required'));
-  assert.equal(result.eligible, false);
+test('broker commission and slippage inputs cannot change recommendation pricing or position sizing', () => {
+  const baseline = analyzeTechnicalOpportunity(fixture(), { nowMs });
+  const withLegacyCosts = analyzeTechnicalOpportunity(fixture({ transactionCosts: { commissionPercent: 2, slippageBps: 500 } }), { nowMs });
+  assert.equal(baseline.eligible, withLegacyCosts.eligible);
+  assert.deepEqual(baseline.recommendation, withLegacyCosts.recommendation);
+  assert.equal(baseline.costAssumptions, undefined);
 });
 
 test('invalid user preferences and symbols are rejected rather than silently normalized', () => {
