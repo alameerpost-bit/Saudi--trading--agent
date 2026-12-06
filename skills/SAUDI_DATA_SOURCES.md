@@ -27,7 +27,7 @@ Project implication: the existing Free/Starter delayed quote access is not a rea
 
 Both approved Sandbox products use the same application-level `apikey` credential stored only in Render as `ARGAAM_API_KEY`. The backend uses one shared HTTP client and keeps Market Data and Fundamentals endpoint paths logically separate. Do not create a second environment variable unless Argaam confirms that the products require separate credentials.
 
-Market Data company identity lookup: `GET /api/v1.1/companies/by-symbol/{symbol}?marketId=1`. For Tadawul, explicitly pass `marketId=1`; do not rely on the endpoint default (`3`). The lookup should be performed before relying on numeric company IDs returned from other market contexts.
+For every Tadawul company and TASI market-data request, explicitly pass `marketId=1`. Argaam documents `marketId=1` as Saudi Tadawul; `marketId=3` is the consolidated GCC view and must not be used for Saudi-only analysis. This applies to company identity, quotes, intraday/history, company lists and market summary. The lookup should be performed before relying on numeric company IDs returned from other market contexts.
 
 ## Argaam Fundamentals Layer
 
