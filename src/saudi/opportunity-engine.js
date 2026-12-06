@@ -67,7 +67,7 @@ function blocked(symbol, reasons, context = {}) {
  * provider data; this function never fetches data and never submits orders.
  */
 export function analyzeTechnicalOpportunity(input = {}, options = {}) {
-  const { symbol, quote, market, candles, riskSettings, transactionCosts, fundamentals } = input;
+  const { symbol, quote, market, candles, riskSettings, fundamentals } = input;
   const nowMs = Number.isFinite(options.nowMs) ? options.nowMs : Date.now();
   if (typeof symbol !== 'string' || !/^\d{4,5}$/.test(symbol)) throw new TypeError('A valid Tadawul symbol is required.');
   const preferences = normalizePreferences(input.preferences);
@@ -106,11 +106,6 @@ export function analyzeTechnicalOpportunity(input = {}, options = {}) {
   if (!riskSettings || !finite(riskSettings.capitalSar) || riskSettings.capitalSar <= 0 ||
       !finite(riskSettings.riskPercent) || riskSettings.riskPercent < 0.1 || riskSettings.riskPercent > 5) {
     reasons.push('valid_capital_and_risk_settings_required');
-  }
-  if (!transactionCosts || !finite(transactionCosts.commissionPercent) ||
-      !finite(transactionCosts.slippageBps) || transactionCosts.commissionPercent < 0 ||
-      transactionCosts.slippageBps < 0) {
-    reasons.push('verified_commission_and_slippage_assumptions_required');
   }
 
   const prices = Array.isArray(candles) ? candles.map(candle => candle.close) : [];
@@ -172,8 +167,8 @@ export function analyzeTechnicalOpportunity(input = {}, options = {}) {
     sizing = calculateSaudiPositionSize({
       capitalSar: riskSettings.capitalSar, riskPercent: riskSettings.riskPercent,
       entryPrice: entry, stopPrice: stop,
-      commissionPercent: transactionCosts.commissionPercent,
-      slippageBps: transactionCosts.slippageBps
+      commissionPercent: 0,
+      slippageBps: 0
     });
     if (sizing.shares < 1) reasons.push('position_size_below_one_share');
   } catch { reasons.push('position_sizing_failed'); }
@@ -188,8 +183,8 @@ export function analyzeTechnicalOpportunity(input = {}, options = {}) {
       side: 'BUY_CANDIDATE', entry: Number(entry.toFixed(2)),
       target: Number(target.toFixed(2)), stopLoss: Number(stop.toFixed(2)),
       riskReward: Number(actualRiskReward.toFixed(2)),
-      quantity: sizing.shares, estimatedCostSar: Number(sizing.estimatedCostSar.toFixed(2)),
-      estimatedRiskSar: Number(sizing.estimatedRiskSar.toFixed(2)),
+      quantity: sizing.shares, estimatedPositionValueSar: Number(sizing.grossEntryValueSar.toFixed(2)),
+      estimatedRiskSar: Number(sizing.grossPriceRiskSar.toFixed(2)),
       confidenceScore: Number((score / maxScore * 100).toFixed(1)),
       technical, checks: scoreChecks
     } : null,
@@ -198,7 +193,6 @@ export function analyzeTechnicalOpportunity(input = {}, options = {}) {
     marketSource: market.provider || null, marketTimestamp: market.timestamp,
     analyzedAt: new Date(nowMs).toISOString(),
     preferences, riskSettings,
-    costAssumptions: transactionCosts,
     tradingEnabled: false,
     userApprovalRequired: true
   };
