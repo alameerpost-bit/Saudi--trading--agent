@@ -563,6 +563,7 @@ app.post('/api/opportunities/analyze', async (req, res) => {
   const nowMs = Date.now();
   let sahmCandidate = null;
   let quotaExhausted = false;
+  let sahmUnavailable = false;
   try {
     const quoteResponse = await providerGet(`/quote/${encodeURIComponent(symbol)}/`);
     const marketResponse = await providerGet('/market/summary/?index=TASI');
@@ -587,8 +588,9 @@ app.post('/api/opportunities/analyze', async (req, res) => {
       candles: normalizeProviderCandles(historyResponse)
     };
   } catch (error) {
+    sahmUnavailable = true;
     quotaExhausted = error?.code === 'daily_quota_exhausted' || error?.code === 'provider_rate_limited' || sahmkQuotaGuard.getStatus().blocked;
-    if (!quotaExhausted) {
+    if (!ARGAAM_PRODUCTION_API_KEY) {
       const status = error.status === 503 ? 503 : error.status === 403 ? 403 : 502;
       return res.status(status).json({
         error: error.status === 403 ? 'historical_data_plan_required' : 'opportunity_analysis_unavailable',
@@ -600,7 +602,7 @@ app.post('/api/opportunities/analyze', async (req, res) => {
   }
 
   let argaamCandidate = null;
-  if (quotaExhausted && ARGAAM_PRODUCTION_API_KEY) {
+  if (sahmUnavailable && ARGAAM_PRODUCTION_API_KEY) {
     try {
       const today = new Date(nowMs).toISOString().slice(0, 10);
       const from = new Date(nowMs - 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
