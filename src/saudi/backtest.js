@@ -1,3 +1,4 @@
+import { RESEARCH_STRATEGIES, analyzeResearchSignal, meetsRiskReward } from './research-strategies.js';
 import { analyzeTechnicalOpportunity } from './opportunity-engine.js';
 import { assessOhlcvQuality, calculateSaudiPositionSize } from './safety.js';
 
@@ -35,7 +36,7 @@ function validateSeries(candles, benchmarkCandles) {
 export function backtestSaudiTrendStrategy(input = {}) {
   const {
     symbol, candles, benchmarkCandles, capitalSar, riskPercent,
-    commissionPercent, slippageBps, evaluationStartIndex = 50, onDecision,
+    commissionPercent, slippageBps, evaluationStartIndex = 50, onDecision, researchStrategy = null,
     preferences = { style: 'swing', risk: 'balanced', minimumRiskReward: '2', liquidity: 'auto' }
   } = input;
 
@@ -54,6 +55,9 @@ export function backtestSaudiTrendStrategy(input = {}) {
   if (preferences?.style !== 'swing') {
     throw new TypeError('Historical daily backtesting currently supports the swing recommendation style only.');
   }
+
+  if (researchStrategy !== null && !Object.hasOwn(RESEARCH_STRATEGIES, researchStrategy)) throw new TypeError('Unknown research strategy.');
+  const research = researchStrategy === null ? null : RESEARCH_STRATEGIES[researchStrategy];
 
   const trades = [];
   const equityCurve = [];
@@ -109,6 +113,12 @@ export function backtestSaudiTrendStrategy(input = {}) {
         recordEquity(candle, equity);
         continue;
       }
+      if (research && i - position.entryIndex + 1 >= research.maxHoldingSessions) {
+        closePosition(position, candle.close, candle.timestamp, 'time_limit');
+        position = null;
+        recordEquity(candle, equity);
+        continue;
+      }
     } else {
       const signalIndex = i - 1;
       const signalCandle = candles[signalIndex];
@@ -120,7 +130,7 @@ export function backtestSaudiTrendStrategy(input = {}) {
 
       if (finite(marketChangePercent)) {
         const decisionTime = timestampKey(signalCandle);
-        const replay = analyzeTechnicalOpportunity({
+        const replay = research ? analyzeResearchSignal(researchStrategy, candles.slice(0,signalIndex+1), benchmarkCandles.slice(0,signalIndex+1)) : analyzeTechnicalOpportunity({
           symbol,
           quote: {
             provider: 'HISTORICAL_REPLAY',
@@ -149,11 +159,17 @@ export function backtestSaudiTrendStrategy(input = {}) {
           const signalEntry = signalCandle.close;
           const riskDistance = signalEntry - recommendation.stopLoss;
           const nominalEntry = candle.open;
-          if (riskDistance > 0 && nominalEntry > riskDistance) {
+          const fixedStop = recommendation.stopLoss;
+          const fixedTarget = recommendation.target;
+          const validEntry = research
+            ? nominalEntry > fixedStop && nominalEntry < fixedTarget &&
+              meetsRiskReward(fixedTarget-nominalEntry, nominalEntry-fixedStop, research.minimumRiskReward)
+            : riskDistance > 0 && nominalEntry > riskDistance;
+          if (validEntry) {
             // Preserve the engine's ATR/support-derived risk distance across
             // the overnight gap; do not pretend the close was executable.
-            const stop = nominalEntry - riskDistance;
-            const target = nominalEntry + riskDistance * recommendation.riskReward;
+            const stop = research ? fixedStop : nominalEntry - riskDistance;
+            const target = research ? fixedTarget : nominalEntry + riskDistance * recommendation.riskReward;
             const sizing = calculateSaudiPositionSize({
               capitalSar: equity,
               riskPercent,
@@ -176,6 +192,7 @@ export function backtestSaudiTrendStrategy(input = {}) {
                 target,
                 shares: sizing.shares,
                 entryDate: candle.timestamp,
+                entryIndex: i,
                 entryCosts
               };
 
@@ -249,7 +266,7 @@ export function backtestSaudiTrendStrategy(input = {}) {
     symbol,
     benchmark: 'TASI',
     resultType: 'historical_simulation_not_a_forecast',
-    strategy: 'production_opportunity_engine_swing_replay',
+    strategy: research ? 'research_'+researchStrategy : 'production_opportunity_engine_swing_replay',
     period: { from: candles[evaluationStartIndex].timestamp, to: candles.at(-1).timestamp },
     assumptions: {
       capitalSar,
@@ -260,7 +277,8 @@ export function backtestSaudiTrendStrategy(input = {}) {
       signal: 'completed_daily_bar_only',
       intrabarTieBreak: 'stop_first',
       maxConcurrentPositions: 1,
-      brokerFeesIncludedInRecommendationEngine: false
+      brokerFeesIncludedInRecommendationEngine: false,
+      ...(research ? { maxHoldingSessions: research.maxHoldingSessions, fixedSignalStopAndTarget: true } : {})
     },
     summary,
     equityCurve,

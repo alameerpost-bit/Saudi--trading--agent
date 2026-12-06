@@ -160,7 +160,7 @@ export function analyzeTechnicalOpportunity(input = {}, options = {}) {
   if (technical.trend !== 'bullish') reasons.push('bullish_trend_not_confirmed');
   if (rsi14 < band.minRsi || rsi14 > band.maxRsi) reasons.push('momentum_outside_selected_risk_band');
   if (market.changePercent < -0.5) reasons.push('tasi_market_context_weak');
-  if (actualRiskReward < Number(preferences.minimumRiskReward)) reasons.push('risk_reward_below_user_minimum');
+  if (actualRiskReward + 1e-12 < Number(preferences.minimumRiskReward)) reasons.push('risk_reward_below_user_minimum');
 
   let sizing = null;
   try {

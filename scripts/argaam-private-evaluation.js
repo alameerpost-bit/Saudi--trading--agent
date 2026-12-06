@@ -21,7 +21,7 @@ const references={'2026-09-09':11015.72,'2026-09-10':11007.27};
 const received=[];
 const group=process.argv[2] ?? 'original';
 const alternate=['1150','1211','2280','5110','2350'];
-const symbols=group==='diagnostic-alternate' ? alternate : group==='diagnostic' ? SAMPLE_SYMBOLS : group==='alternate' ? alternate : group==='original' ? SAMPLE_SYMBOLS : null;
+const symbols=group==='research-alternate' ? alternate : group==='research-original' ? SAMPLE_SYMBOLS : group==='diagnostic-alternate' ? alternate : group==='diagnostic' ? SAMPLE_SYMBOLS : group==='alternate' ? alternate : group==='original' ? SAMPLE_SYMBOLS : null;
 if(!symbols) throw new Error('invalid_evaluation_group');
 const fail = (reason) => { throw new Error(reason); };
 function encrypted(value) {
@@ -60,7 +60,16 @@ try {
   const benchmarkCandles=await load('TASI');
   const stocks={};
   for(const symbol of symbols) stocks[symbol]=await load(symbol);
-  if(group==='diagnostic'||group==='diagnostic-alternate'){
+  if(group==='research-original'||group==='research-alternate'){
+    const assumptions={capitalSar:1000,riskPercent:1,slippageBps:10,provenance:'ARGAAM_SANDBOX_PRIVATE_EVALUATION',privateEvaluation:true};
+    const strategies={};
+    const trim=r=>({train:{period:r.train.period,summary:r.train.summary},test:{period:r.test.period,summary:r.test.summary}});
+    for(const strategy of ['corrected_baseline','breakout','support_rebound','trend_pullback']){
+      const input={stocks,benchmarkCandles,...assumptions,researchStrategy:strategy==='corrected_baseline'?null:strategy};
+      strategies[strategy]={base:trim(backtestPortfolio({...input,commissionPercent:0})),costs:trim(backtestPortfolio({...input,commissionPercent:0.155}))};
+    }
+    console.log('PRIVATE_EVALUATION_ENCRYPTED='+encrypted({ok:true,group,assumptions,strategies,limitations:['Sandbox provisional; reused chronological holdout','Fixed ten-stock sample in two independent five-stock allocations','No price adjustment or dividend verification','No live activation']}));
+  } else if(group==='diagnostic'||group==='diagnostic-alternate'){
     const end=Math.floor(benchmarkCandles.length*0.7);
     const benchmark=benchmarkCandles.slice(0,end);
     const diagnostics=[];

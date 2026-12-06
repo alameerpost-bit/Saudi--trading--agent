@@ -5,7 +5,7 @@ const round = n => Number(n.toFixed(2));
 
 // Independent equal-capital sleeves; never shares cash or rebalances across stocks.
 // All sleeves use the very same sessions, and the untouched test window starts flat.
-export function backtestPortfolio({ stocks, benchmarkCandles, capitalSar, riskPercent, commissionPercent, slippageBps, provenance, privateEvaluation = false }) {
+export function backtestPortfolio({ stocks, benchmarkCandles, capitalSar, riskPercent, commissionPercent, slippageBps, provenance, privateEvaluation = false, researchStrategy = null }) {
   const provisional = provenance === 'ARGAAM_SANDBOX_PRIVATE_EVALUATION' && privateEvaluation === true;
   if (provenance !== 'SYNTHETIC_FIXTURE' && !provisional) throw new Error('historical_market_evaluation_not_authorized');
   const symbols = Object.keys(stocks ?? {}).sort();
@@ -21,7 +21,7 @@ export function backtestPortfolio({ stocks, benchmarkCandles, capitalSar, riskPe
     const results = symbols.map(symbol => backtestSaudiTrendStrategy({
       symbol, candles: stocks[symbol].slice(0, end), benchmarkCandles: benchmark,
       capitalSar: capitalSar / symbols.length, riskPercent, commissionPercent, slippageBps,
-      evaluationStartIndex: start
+      evaluationStartIndex: start, researchStrategy
     }));
     let peak = capitalSar, drawdown = 0;
     const curve = results[0].equityCurve.map((bar, i) => {
@@ -32,10 +32,22 @@ export function backtestPortfolio({ stocks, benchmarkCandles, capitalSar, riskPe
     });
     const trades = results.flatMap(r => r.trades);
     const wins = trades.filter(t => t.pnlSar > 0).length;
+    const losses = trades.filter(t => t.pnlSar < 0).length;
+    const grossProfit = trades.reduce((sum,t)=>sum+Math.max(0,t.pnlSar),0);
+    const grossLoss = trades.reduce((sum,t)=>sum+Math.max(0,-t.pnlSar),0);
+    const dates = new Map(benchmark.map((bar,i)=>[bar.timestamp,i]));
+    const durations = trades.map(t=>dates.get(t.exitDate)-dates.get(t.entryDate)+1);
+    const exits = {};
+    for (const t of trades) exits[t.exitReason]=(exits[t.exitReason]??0)+1;
     const net = (curve.at(-1).equitySar / capitalSar - 1) * 100;
     const benchmarkReturn = (benchmark.at(-1).close / benchmark[start].open - 1) * 100;
     return { period: { from: benchmark[start].timestamp, to: benchmark.at(-1).timestamp },
-      summary: { trades: trades.length, winRatePercent: trades.length ? round(wins / trades.length * 100) : null,
+      summary: { trades: trades.length, wins, losses, grossProfitSar:round(grossProfit), grossLossSar:round(grossLoss),
+        eligibleSignals:results.reduce((sum,r)=>sum+r.summary.eligibleSignals,0),
+        profitFactor:grossLoss>0?round(grossProfit/grossLoss):null,
+        meanHoldingSessions:durations.length?round(durations.reduce((a,b)=>a+b,0)/durations.length):null,
+        maxHoldingSessions:durations.length?Math.max(...durations):null, exits,
+        winRatePercent: trades.length ? round(wins / trades.length * 100) : null,
         netReturnPercent: round(net), benchmarkReturnPercent: round(benchmarkReturn),
         alphaPercentagePoints: round(net - benchmarkReturn), maxDrawdownPercent: round(drawdown),
         transactionCostsSar: round(results.reduce((sum, r) => sum + r.summary.transactionCostsSar, 0)) },
@@ -45,3 +57,4 @@ export function backtestPortfolio({ stocks, benchmarkCandles, capitalSar, riskPe
     allocation: 'equal_initial_capital_independent_sleeves', trainFraction: 0.7,
     train: run(50, split), test: run(split, n) };
 }
+
