@@ -7,21 +7,40 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const frontend = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const backend = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
 
-test('frontend DOM references resolve to elements in the published HTML', () => {
+test('all frontend DOM references resolve to published HTML elements', () => {
   const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]));
   const referenced = new Set([...frontend.matchAll(/\$\(["']([^"']+)["']\)/g)].map(match => match[1]));
-  const missing = [...referenced].filter(id => !ids.has(id));
-  assert.deepEqual(missing, []);
+  assert.deepEqual([...referenced].filter(id => !ids.has(id)), []);
 });
 
-test('frontend API calls have matching read-only backend routes', () => {
+test('dashboard navigation exposes every agreed product area', () => {
+  for (const id of ['dashboard','opportunities','stocks','capital','recommendations','broker','roadmap']) {
+    assert.match(html, new RegExp('id="' + id + '"'));
+    assert.match(html, new RegExp('href="#' + id + '"'));
+  }
+});
+
+test('frontend uses only existing read-only market, quote and skills routes', () => {
   assert.ok(frontend.includes('getJSON("/api/market/summary")'));
-  assert.ok(frontend.includes('getJSON("/api/quote/"+encodeURIComponent(symbol))'));
-  assert.ok(frontend.includes('/api/skills'));
+  assert.ok(frontend.includes('getJSON("/api/quote/"+encodeURIComponent(s))'));
+  assert.ok(frontend.includes('API_BASE+"/api/skills"'));
   assert.ok(backend.includes("app.get('/api/market/summary'"));
   assert.ok(backend.includes("app.get('/api/quote/:symbol'"));
   assert.ok(backend.includes("app.get('/api/skills'"));
   assert.ok(backend.includes('tradingEnabled: false'));
+});
+
+test('risk settings collect capital and risk percentage only', () => {
+  assert.match(html, /id="capital"/);
+  assert.match(html, /id="risk"/);
+  assert.doesNotMatch(html, /id="entry"|id="stop"/);
+  assert.match(html, /سعر الدخول − وقف الخسارة/);
+});
+
+test('entry opportunities remain blocked until verified analysis is implemented', () => {
+  assert.match(html, /لا توجد فرص دخول مؤكدة حالياً/);
+  assert.match(frontend, /لا توجد حالياً طبقة تحليل فني مكتملة ومختبرة/);
+  assert.doesNotMatch(frontend, /\/api\/(orders|trade|broker)/i);
 });
 
 test('frontend and backend JavaScript parse without syntax errors', () => {
