@@ -21,9 +21,11 @@ function setStatus(title,detail,kind="neutral"){const box=$("data-notice");box.d
 function updateRiskBudget(){const capital=Number($("capital").value),risk=Number($("risk").value);$("risk-budget").innerHTML=validCapital(capital)&&validRiskPercent(risk)?money(capital*risk/100)+' <small>ر.س</small>':"—";}
 function renderMarket(){
  const d=market?.data;if(!d)return;
- const breadth=[Number(d.advancing),Number(d.declining),Number(d.unchanged)];
+ const rawBreadth=[d.advancing,d.declining,d.unchanged];
+ const breadth=rawBreadth.map(Number);
  $("advancing").textContent=d.advancing??"—";$("declining").textContent=d.declining??"—";$("unchanged").textContent=d.unchanged??"—";
- const breadthTotal=breadth.every(n=>Number.isFinite(n)&&n>=0)?breadth.reduce((sum,n)=>sum+n,0):0;
+ const breadthAvailable=rawBreadth.every(value=>value!==null&&value!==undefined&&String(value).trim()!=="")&&breadth.every(n=>Number.isFinite(n)&&n>=0);
+ const breadthTotal=breadthAvailable?breadth.reduce((sum,n)=>sum+n,0):0;
  if(breadthTotal>0){
   [["breadth-advancing",breadth[0]],["breadth-declining",breadth[1]],["breadth-unchanged",breadth[2]]].forEach(([id,count])=>$(id).style.width=(count/breadthTotal*100)+"%");
  }else{
