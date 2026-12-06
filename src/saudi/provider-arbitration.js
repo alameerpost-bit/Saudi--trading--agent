@@ -39,7 +39,7 @@ function normalizeSymbol(value) {
   return String(value ?? '').trim().toUpperCase().replace(/\.SE$/, '');
 }
 
-export function normalizeArgaamMarketCandidate({ symbol, identity, quotePayload, marketPayload, candles, retrievedAt }) {
+export function normalizeArgaamMarketCandidate({ symbol, identity, quotePayload, marketPayload, candles, retrievedAt, provider = 'ARGAAM_SANDBOX' }) {
   const identityData = identity?.data ?? identity;
   const quoteData = quotePayload?.data ?? quotePayload;
   const marketData = marketPayload?.data ?? marketPayload;
@@ -63,7 +63,7 @@ export function normalizeArgaamMarketCandidate({ symbol, identity, quotePayload,
   const delayedValue = firstValue(quoteRow, ['isDelayed', 'is_delayed', 'delayed']) ?? firstValue(quoteData, ['isDelayed', 'is_delayed', 'delayed']);
   const marketDelayedValue = firstValue(marketRow, ['isDelayed', 'is_delayed', 'delayed']);
   const changePercent = numberValue(marketRow, ['indexChangePercent', 'changePercent', 'change_percent', 'percentageChange']);
-  const reasons = ['argaam_sandbox_not_authoritative_for_live_recommendations'];
+  const reasons = provider === 'ARGAAM_SANDBOX' ? ['argaam_sandbox_not_authoritative_for_live_recommendations'] : [];
   const quoteIdentityMatches = quoteSymbol
     ? quoteSymbol === normalizeSymbol(symbol)
     : identityCompanyId !== null && quoteCompanyId !== null && identityCompanyId === quoteCompanyId;
@@ -77,11 +77,11 @@ export function normalizeArgaamMarketCandidate({ symbol, identity, quotePayload,
   if (!finite(changePercent)) reasons.push('argaam_tasi_change_percent_missing');
   if (!Array.isArray(candles) || candles.length < 50) reasons.push('argaam_history_insufficient');
   return {
-    provider: 'ARGAAM_SANDBOX',
+    provider,
     symbol: normalizeSymbol(symbol),
     marketId: 1,
-    quote: { provider: 'ARGAAM_SANDBOX', symbol: normalizeSymbol(symbol), marketId: 3, price, isDelayed: delayedValue, sourceTimestamp: quoteTimestamp, retrievedAt },
-    market: { provider: 'ARGAAM_SANDBOX', marketId: 3, isDelayed: marketDelayedValue, timestamp: marketTimestamp, changePercent },
+    quote: { provider, symbol: normalizeSymbol(symbol), marketId: 3, price, isDelayed: delayedValue, sourceTimestamp: quoteTimestamp, retrievedAt },
+    market: { provider, marketId: 3, isDelayed: marketDelayedValue, timestamp: marketTimestamp, changePercent },
     candles: Array.isArray(candles) ? candles : [],
     reasons
   };
@@ -94,7 +94,7 @@ export function verifyMarketSource(candidate, { symbol, nowMs = Date.now(), maxQ
   if (!candidate || normalizeSymbol(candidate.symbol) !== normalizeSymbol(symbol)) reasons.push('source_symbol_mismatch');
   if (candidate && candidate.quote?.provider !== candidate.provider) reasons.push('quote_provider_mismatch');
   if (candidate && candidate.market?.provider !== candidate.provider) reasons.push('market_provider_mismatch');
-  if (candidate?.provider === 'ARGAAM_SANDBOX' && candidate.marketId !== 1) reasons.push('argaam_market_id_mismatch');
+  if (candidate?.provider?.startsWith('ARGAAM_') && candidate.marketId !== 1) reasons.push('argaam_market_id_mismatch');
   if (!quote || normalizeSymbol(quote.symbol) !== normalizeSymbol(symbol)) reasons.push('quote_symbol_mismatch');
   if (!quote || quote.isDelayed !== false) reasons.push('quote_delayed_or_delay_status_unknown');
   if (!market || market.isDelayed !== false) reasons.push('tasi_delayed_or_delay_status_unknown');
@@ -114,8 +114,8 @@ export function verifyMarketSource(candidate, { symbol, nowMs = Date.now(), maxQ
 
 export function selectMarketSource({ sahm, argaam, symbol, nowMs = Date.now(), maxQuoteAgeMs = 60_000, maxMarketAgeMs = 60_000 }) {
   const sahmCheck = verifyMarketSource(sahm, { symbol, nowMs, maxQuoteAgeMs, maxMarketAgeMs });
-  if (sahmCheck.eligible) return { selected: sahm, provider: 'SAHMK', checks: { SAHMK: sahmCheck, ARGAAM_SANDBOX: null } };
+  if (sahmCheck.eligible) return { selected: sahm, provider: 'SAHMK', checks: { SAHMK: sahmCheck, ARGAAM_PRODUCTION: null, ARGAAM_SANDBOX: null } };
   const argaamCheck = verifyMarketSource(argaam, { symbol, nowMs, maxQuoteAgeMs, maxMarketAgeMs });
-  if (argaamCheck.eligible) return { selected: argaam, provider: 'ARGAAM_SANDBOX', checks: { SAHMK: sahmCheck, ARGAAM_SANDBOX: argaamCheck } };
-  return { selected: null, provider: null, checks: { SAHMK: sahmCheck, ARGAAM_SANDBOX: argaamCheck }, reasons: ['no_verified_fresh_market_source'] };
+  if (argaam?.provider === 'ARGAAM_PRODUCTION' && argaamCheck.eligible) return { selected: argaam, provider: 'ARGAAM_PRODUCTION', checks: { SAHMK: sahmCheck, ARGAAM_PRODUCTION: argaamCheck, ARGAAM_SANDBOX: null } };
+  return { selected: null, provider: null, checks: { SAHMK: sahmCheck, ARGAAM_PRODUCTION: argaamCheck, ARGAAM_SANDBOX: null }, reasons: ['no_verified_fresh_market_source'] };
 }
