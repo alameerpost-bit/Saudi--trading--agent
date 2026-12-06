@@ -63,7 +63,5 @@ jobs:
       - if: github.event_name == 'push' && github.event.head_commit.message == 'Run fixed research strategy comparison in two groups' && github.run_attempt == 1
         run: node scripts/argaam-private-evaluation.js research-original
 
-      - if: github.event_name == 'push' && github.event.head_commit.message == 'Run fixed research strategy comparison in two groups' && github.run_attempt == 1
-        run: |
-          sleep 20
-          node scripts/argaam-private-evaluation.js research-alternate
+      - if: github.event_name == 'push' && github.event.head_commit.message == 'Run fixed research strategy comparison for alternate group' && github.run_attempt == 1
+        run: node scripts/argaam-private-evaluation.js research-alternate
