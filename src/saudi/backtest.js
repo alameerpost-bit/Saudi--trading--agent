@@ -36,7 +36,7 @@ function validateSeries(candles, benchmarkCandles) {
 export function backtestSaudiTrendStrategy(input = {}) {
   const {
     symbol, candles, benchmarkCandles, capitalSar, riskPercent,
-    commissionPercent, slippageBps, evaluationStartIndex = 50, onDecision, researchStrategy = null,
+    commissionPercent, slippageBps, evaluationStartIndex = 50, onDecision, researchStrategy = null, historicalScreen = null, historicalBudget = null,
     preferences = { style: 'swing', risk: 'balanced', minimumRiskReward: '2', liquidity: 'auto' }
   } = input;
 
@@ -59,6 +59,8 @@ export function backtestSaudiTrendStrategy(input = {}) {
   if (researchStrategy !== null && !Object.hasOwn(RESEARCH_STRATEGIES, researchStrategy)) throw new TypeError('Unknown research strategy.');
   const research = researchStrategy === null ? null : RESEARCH_STRATEGIES[researchStrategy];
 
+  if (historicalScreen !== null && typeof historicalScreen !== "function") throw new TypeError("invalid_historical_screen");
+  if (historicalBudget !== null && (!Number.isFinite(historicalBudget.reservePercent) || historicalBudget.reservePercent<0 || historicalBudget.reservePercent>=100 || !Number.isFinite(historicalBudget.maxPositionPercent) || historicalBudget.maxPositionPercent<=0 || historicalBudget.maxPositionPercent>100)) throw new TypeError("invalid_historical_budget");
   const trades = [];
   const equityCurve = [];
   let position = null;
@@ -68,6 +70,7 @@ export function backtestSaudiTrendStrategy(input = {}) {
   let peakEquity = capitalSar;
   let maxDrawdownPercent = 0;
   let eligibleSignals = 0;
+  let skillScreenRejected = 0, skillBudgetRejected = 0;
 
   const closePosition = (positionToClose, nominalExit, exitDate, exitReason) => {
     const slipRate = slippageBps / 10000;
@@ -153,7 +156,9 @@ export function backtestSaudiTrendStrategy(input = {}) {
         // Read-only diagnostics: copy only the decision metadata, never prices.
         onDecision?.({ eligible: replay.eligible, status: replay.status, reasons: [...replay.reasons], checks: replay.checks?.map(({name, passed}) => ({name, passed})) ?? [] });
 
-        if (replay.eligible && replay.recommendation) {
+        const screenPass = !historicalScreen || !replay.eligible || historicalScreen(symbol,signalCandle.timestamp) === true;
+        if (replay.eligible && !screenPass) skillScreenRejected++;
+        if (replay.eligible && replay.recommendation && screenPass) {
           eligibleSignals++;
           const recommendation = replay.recommendation;
           const signalEntry = signalCandle.close;
@@ -170,14 +175,16 @@ export function backtestSaudiTrendStrategy(input = {}) {
             // the overnight gap; do not pretend the close was executable.
             const stop = research ? fixedStop : nominalEntry - riskDistance;
             const target = research ? fixedTarget : nominalEntry + riskDistance * recommendation.riskReward;
-            const sizing = calculateSaudiPositionSize({
+            const sizingInput = {
               capitalSar: equity,
               riskPercent,
               entryPrice: nominalEntry,
               stopPrice: stop,
               commissionPercent,
               slippageBps
-            });
+            };
+            const sizing = calculateSaudiPositionSize({...sizingInput,...(historicalBudget?{reservePercent:historicalBudget.reservePercent,maxPositionPercent:historicalBudget.maxPositionPercent}:{})});
+            if (historicalBudget && sizing.shares === 0 && calculateSaudiPositionSize(sizingInput).shares > 0) skillBudgetRejected++;
 
             if (sizing.shares > 0) {
               const executedEntry = nominalEntry * (1 + slippageBps / 10000);
@@ -247,6 +254,7 @@ export function backtestSaudiTrendStrategy(input = {}) {
   const summary = {
     trades: trades.length,
     eligibleSignals,
+    ...(historicalScreen || historicalBudget ? {skillScreenRejected,skillBudgetRejected}:{}),
     wins: wins.length,
     losses: losses.length,
     winRatePercent: trades.length ? round(wins.length / trades.length * 100) : null,

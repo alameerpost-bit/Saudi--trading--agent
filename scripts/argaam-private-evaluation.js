@@ -21,7 +21,7 @@ const references={'2026-09-09':11015.72,'2026-09-10':11007.27};
 const received=[];
 const group=process.argv[2] ?? 'original';
 const alternate=['1150','1211','2280','5110','2350'];
-const symbols=group==='research-alternate' ? alternate : group==='research-original' ? SAMPLE_SYMBOLS : group==='diagnostic-alternate' ? alternate : group==='diagnostic' ? SAMPLE_SYMBOLS : group==='alternate' ? alternate : group==='original' ? SAMPLE_SYMBOLS : null;
+const symbols=group==='skills-alternate' ? alternate : group==='skills-original' ? SAMPLE_SYMBOLS : group==='research-alternate' ? alternate : group==='research-original' ? SAMPLE_SYMBOLS : group==='diagnostic-alternate' ? alternate : group==='diagnostic' ? SAMPLE_SYMBOLS : group==='alternate' ? alternate : group==='original' ? SAMPLE_SYMBOLS : null;
 if(!symbols) throw new Error('invalid_evaluation_group');
 const fail = (reason) => { throw new Error(reason); };
 function encrypted(value) {
@@ -60,7 +60,20 @@ try {
   const benchmarkCandles=await load('TASI');
   const stocks={};
   for(const symbol of symbols) stocks[symbol]=await load(symbol);
-  if(group==='research-original'||group==='research-alternate'){
+  if(group==='skills-original'||group==='skills-alternate'){
+    const assumptions={capitalSar:1000,riskPercent:1,slippageBps:10,provenance:'ARGAAM_SANDBOX_PRIVATE_EVALUATION',privateEvaluation:true};
+    const fields=['trades','wins','netReturnPercent','maxDrawdownPercent','profitFactor','eligibleSignals','skillScreenRejected','skillBudgetRejected','grossProfitSar','grossLossSar'];
+    const variants={};
+    for(const strategy of ['corrected_baseline','breakout','support_rebound','trend_pullback']){
+      variants[strategy]={};
+      for(const skillProfile of ['none','screener','budget','combined']){
+        const input={stocks,benchmarkCandles,...assumptions,researchStrategy:strategy==='corrected_baseline'?null:strategy,skillProfile};
+        const trim=r=>Object.fromEntries(['train','test'].map(period=>[period,fields.map(f=>r[period].summary[f]??null)]));
+        variants[strategy][skillProfile]={base:trim(backtestPortfolio({...input,commissionPercent:0})),costs:trim(backtestPortfolio({...input,commissionPercent:0.155}))};
+      }
+    }
+    console.log('PRIVATE_EVALUATION_ENCRYPTED='+encrypted({ok:true,group,assumptions,fields,variants,financialAnalyst:{status:'blocked_for_market_replay',reason:'verified_point_in_time_archived_financials_missing'},limitations:['Sandbox provisional; previously observed holdout, exploratory only','Sample-level screen, not whole market','Independent sleeves; budget reserve and exposure cap per sleeve, no pooled cash','No live activation or strategy adoption']}));
+  } else if(group==='research-original'||group==='research-alternate'){
     const assumptions={capitalSar:1000,riskPercent:1,slippageBps:10,provenance:'ARGAAM_SANDBOX_PRIVATE_EVALUATION',privateEvaluation:true};
     const strategies={};
     const trim=r=>({train:{period:r.train.period,summary:r.train.summary},test:{period:r.test.period,summary:r.test.summary}});

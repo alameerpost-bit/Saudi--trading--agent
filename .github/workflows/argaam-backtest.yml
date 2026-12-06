@@ -35,7 +35,7 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 20
-      - run: node --test tests/backtest.test.js tests/portfolio-backtest.test.js tests/opportunity-engine.test.js tests/research-backtest.test.js
+      - run: node --test tests/backtest.test.js tests/portfolio-backtest.test.js tests/opportunity-engine.test.js tests/research-backtest.test.js tests/research-skills-backtest.test.js
       - if: github.event_name == 'push' || inputs.mode == 'synthetic'
         run: node scripts/argaam-backtest.js synthetic
       - if: inputs.mode == 'sandbox-probe'
@@ -65,3 +65,9 @@ jobs:
 
       - if: github.event_name == 'push' && github.event.head_commit.message == 'Run fixed research strategy comparison for alternate group' && github.run_attempt == 1
         run: node scripts/argaam-private-evaluation.js research-alternate
+
+      - if: github.event_name == 'push' && github.event.head_commit.message == 'Run historical skill comparison first group' && github.run_attempt == 1
+        run: node scripts/argaam-private-evaluation.js skills-original
+
+      - if: github.event_name == 'push' && github.event.head_commit.message == 'Run historical skill comparison second group' && github.run_attempt == 1
+        run: node scripts/argaam-private-evaluation.js skills-alternate
