@@ -87,8 +87,12 @@ export function backtestSaudiTrendStrategy(input = {}) {
         totalCostsSar += sizing.entryFeesAndSlippageSar;
       }
     }
-    peak = Math.max(peak, equity);
-    maxDrawdownPercent = Math.max(maxDrawdownPercent, (peak - equity) / peak * 100);
+    const markToMarketEquity = position
+      ? equity + position.shares * (candle.close - position.entry) - position.entryCosts -
+        position.shares * candle.close * (commissionPercent / 100 + slippageBps / 10000)
+      : equity;
+    peak = Math.max(peak, markToMarketEquity);
+    maxDrawdownPercent = Math.max(maxDrawdownPercent, (peak - markToMarketEquity) / peak * 100);
   }
 
   if (position) {
