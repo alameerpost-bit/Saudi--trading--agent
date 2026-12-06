@@ -40,6 +40,21 @@ test('risk settings collect capital and risk percentage only', () => {
   assert.match(html, /سعر الدخول − وقف الخسارة/);
 });
 
+test('recommendation controls and card requirements are presented in a modal, not expanded on the page', () => {
+  assert.match(html, /id="open-recommendation-controls"/);
+  assert.match(html, /id="recommendation-modal"/);
+  assert.match(html, /id="close-recommendation-controls"/);
+  assert.match(html, /id="done-recommendation-controls"/);
+  assert.match(html, /ضوابط توليد التوصيات/);
+  assert.match(html, /متطلبات بطاقة التوصية/);
+  assert.match(html, /الهدف السعري/);
+  assert.match(html, /وقف الخسارة/);
+  assert.match(frontend, /openRecommendationModal/);
+  assert.match(frontend, /closeRecommendationModal/);
+  assert.doesNotMatch(html, /class="controls-grid"/);
+  assert.doesNotMatch(html, /class="requirements"/);
+});
+
 test('entry opportunities remain blocked until verified analysis is implemented', () => {
   assert.match(html, /لا توجد فرص دخول مؤكدة حالياً/);
   assert.match(frontend, /لا توجد حالياً طبقة تحليل فني مكتملة ومختبرة/);
