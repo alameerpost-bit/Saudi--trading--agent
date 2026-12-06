@@ -146,25 +146,17 @@ test('delayed market data is visibly blocked and never creates an entry signal',
  await page.close();
 });
 
-test('opportunity analysis submits saved preferences and renders guarded result',async()=>{
+test('market-wide opportunity discovery does not accept a manually selected symbol',async()=>{
  const page=await browser.newPage();await mockProvider(page);
- await page.route('https://saudi-trading-agent.onrender.com/api/opportunities/analyze',route=>route.fulfill({json:{
-  symbol:'2222',status:'CANDIDATE_REQUIRES_USER_APPROVAL',eligible:true,tradingEnabled:false,
-  userApprovalRequired:true,source:'SAHMK',sourceTimestamp:'2026-12-06T09:00:00+03:00',
-  recommendation:{side:'BUY_CANDIDATE',entry:25,target:27,stopLoss:24,riskReward:2,quantity:10,estimatedRiskSar:10,confidenceScore:80},
-  reasons:[]
- }}));
+ let analysisRequests=0;
+ await page.route('https://saudi-trading-agent.onrender.com/api/opportunities/analyze',route=>{analysisRequests++;return route.fulfill({json:{}});});
  await page.goto(origin);
  await page.locator('#risk-modal').waitFor({state:'visible'});
  await page.locator('#save-risk').click();
- await page.locator('#open-recommendation-controls-nav').click();
- await page.locator('#preference-risk').selectOption('conservative');
- await page.locator('#save-recommendation-preferences').click();
- await page.locator('#done-recommendation-controls').click();
- await page.locator('#run-opportunity-analysis').click();
- await page.getByText('فرصة مرشحة — تتطلب موافقتك',{exact:true}).waitFor();
- assert.match(await page.locator('#opportunity-result').innerText(),/27\.00/);
- assert.match(await page.locator('#opportunity-result').innerText(),/التداول الآلي معطّل/);
+ const button=page.locator('#run-opportunity-analysis');
+ assert.equal(await button.isDisabled(),true);
+ assert.match(await page.locator('#opportunity-analysis-status').innerText(),/لا نعتمد على قائمة المراقبة/);
+ assert.equal(analysisRequests,0);
  await page.close();
 });
 
