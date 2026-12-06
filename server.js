@@ -465,6 +465,51 @@ app.get('/api/argaam/market/summary', async (_req, res) => {
 });
 
 
+// TASI-specific read-only endpoints. Argaam documents marketId=1 for Saudi Tadawul.
+app.get('/api/argaam/market/indicators', async (_req, res) => {
+  try {
+    const data = await argaamGet(`/markets/${ARGAAM_TADAWUL_MARKET_ID}/indicators`, new URLSearchParams());
+    res.json({
+      provider: 'ARGAAM_SANDBOX',
+      marketId: ARGAAM_TADAWUL_MARKET_ID,
+      benchmark: 'TASI',
+      retrievedAt: new Date().toISOString(),
+      data
+    });
+  } catch (error) { argaamError(res, error); }
+});
+
+app.get('/api/argaam/market/history', async (req, res) => {
+  const from = String(req.query.from || '').trim();
+  const to = String(req.query.to || '').trim();
+  const validDate = value => /^\\d{4}-\\d{2}-\\d{2}$/.test(value) &&
+    !Number.isNaN(Date.parse(value + 'T00:00:00Z')) &&
+    new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value;
+  if (!validDate(from) || !validDate(to) || from > to) {
+    return res.status(400).json({
+      error: 'invalid_date_range',
+      message: 'Provide valid from and to dates as YYYY-MM-DD, with from <= to.'
+    });
+  }
+  try {
+    const params = new URLSearchParams({ from, to });
+    const data = await argaamGet(
+      `/markets/${ARGAAM_TADAWUL_MARKET_ID}/data/history`,
+      params
+    );
+    res.json({
+      provider: 'ARGAAM_SANDBOX',
+      marketId: ARGAAM_TADAWUL_MARKET_ID,
+      benchmark: 'TASI',
+      from,
+      to,
+      retrievedAt: new Date().toISOString(),
+      data
+    });
+  } catch (error) { argaamError(res, error); }
+});
+
+
 
 app.get('/api/argaam/fundamentals/:symbol', async (req, res) => {
   const symbol = validSymbol(req, res);
