@@ -139,9 +139,23 @@ function showStock(symbol){
  $("detail-source").textContent="المصدر: "+(quotes[symbol]?.provider||"SAHMK")+" · وقت استلام الخادم: "+(quotes[symbol]?.retrievedAt||"غير متاح");
 }
 function clearStockDetail(){selectedSymbol=null;$("stock-detail-content").hidden=true;document.querySelector(".detail-placeholder").hidden=false;}
-async function getJSON(path){const response=await fetch(API_BASE+path,{headers:{Accept:"application/json"},cache:"no-store"});const body=await response.json().catch(()=>({}));if(!response.ok)throw new Error(body.message||body.error||("HTTP "+response.status));return body;}
+async function getJSON(path){const response=await fetch(API_BASE+path,{headers:{Accept:"application/json"},cache:"no-store"});const body=await response.json().catch(()=>({}));if(!response.ok){const error=new Error(body.message||body.error||("HTTP "+response.status));error.code=body.error||null;error.status=response.status;error.retryAt=body.retryAt||null;throw error;}return body;}
 async function refreshData(){
- const button=$("refresh-data");button.disabled=true;button.textContent="جارٍ التحديث…";setStatus("جارٍ جلب البيانات","يتم الاتصال بخادم الوكيل ومزود SAHMK.","neutral");
+ const button=$("refresh-data");button.disabled=true;button.textContent="جارٍ التحديث…";setStatus("جارٍ التحقق من حصة سهمك","يتم التحقق من حالة مزود البيانات قبل إرسال طلبات جديدة.","neutral");
+ try{
+  const quota=await getJSON("/api/provider/quota");
+  if(quota.blocked){
+   const reset=quota.retryAt?new Date(quota.retryAt).toLocaleString("ar-SA",{timeZone:"Asia/Riyadh",dateStyle:"medium",timeStyle:"short"}):"بعد انتهاء فترة الحظر";
+   $("provider-health").textContent=quota.reason==="daily_quota_exhausted"?"الحصة اليومية مستنفدة":"طلبات سهمك متوقفة مؤقتاً";
+   $("provider-health").closest(".system-status-item").dataset.state="bad";
+   $("provider-health-copy").textContent=$("provider-health").textContent;
+   $("quality-health").textContent="لا توجد طلبات جديدة — البيانات غير محدثة";
+   $("quality-health").closest(".system-status-item").dataset.state="warning";
+   $("quality-health-copy").textContent=$("quality-health").textContent;
+   setStatus("تم إيقاف طلبات سهمك تلقائياً","لن يرسل النظام أي طلبات إضافية إلى سهمك حتى "+reset+". لا تصدر توصيات باستخدام بيانات قديمة.","warning");
+   button.disabled=false;button.textContent="↻ تحديث البيانات";return;
+  }
+ }catch(error){if(error.status!==404){console.warn("Could not read Sahm quota status:",error.code||error.status||"unavailable");}}
  const requestedSymbols=[...symbols];const results=await Promise.allSettled([getJSON("/api/market/summary"),...requestedSymbols.map(s=>getJSON("/api/quote/"+encodeURIComponent(s)))]);
  const marketResult=results[0];if(marketResult.status==="fulfilled"){market=marketResult.value;renderMarket();}
  let good=0,delayed=market?.data?.is_delayed===true,missingTimestamp=!market?.data?.timestamp;
@@ -158,7 +172,20 @@ async function refreshData(){
  $("quality-health-copy").textContent=qualityStatus.textContent;
  $("system-time-copy").textContent=now;
  if(marketResult.status==="fulfilled"&&good===requestedSymbols.length&&!delayed&&!missingTimestamp){setStatus("وصلت القراءات — التوصيات ما زالت محجوبة","تم استلام البيانات، لكن لا توجد حالياً طبقة تحليل فني مكتملة ومختبرة لإصدار فرص دخول. راجع توقيت كل سهم قبل استخدام السعر.","success");}
- else{const errors=results.filter(r=>r.status==="rejected").map(r=>r.reason?.message).filter(Boolean).join(" | ");setStatus(delayed?"البيانات متأخرة":"البيانات غير مكتملة","تم استلام "+good+" من "+requestedSymbols.length+" قراءات أسهم. الطلبات المتعثرة: "+failed+". "+errors+" لا توجد فرص دخول أو توصيات في هذه الحالة.","warning");}
+ else{
+  const quotaError=results.find(r=>r.status==="rejected"&&["daily_quota_exhausted","provider_rate_limited"].includes(r.reason?.code))?.reason;
+  if(quotaError){
+   const reset=quotaError.retryAt?new Date(quotaError.retryAt).toLocaleString("ar-SA",{timeZone:"Asia/Riyadh",dateStyle:"medium",timeStyle:"short"}):"بعد انتهاء فترة الانتظار";
+   providerStatus.textContent=quotaError.code==="daily_quota_exhausted"?"الحصة اليومية مستنفدة":"حد الطلبات مفعل";
+   providerStatus.closest(".system-status-item").dataset.state="bad";
+   qualityStatus.textContent="تم إيقاف التحديث — لا تستخدم البيانات الحالية للتوصيات";
+   $("provider-health-copy").textContent=providerStatus.textContent;$("quality-health-copy").textContent=qualityStatus.textContent;
+   setStatus("تم إيقاف طلبات سهمك تلقائياً","لن يرسل النظام طلبات أخرى إلى سهمك حتى "+reset+". لا توجد توصيات دخول أثناء توقف المزود.","warning");
+  }else{
+   const errors=results.filter(r=>r.status==="rejected").map(r=>r.reason?.message).filter(Boolean).join(" | ");
+   setStatus(delayed?"البيانات متأخرة":"البيانات غير مكتملة","تم استلام "+good+" من "+requestedSymbols.length+" قراءات أسهم. الطلبات المتعثرة: "+failed+". "+errors+" لا توجد فرص دخول أو توصيات في هذه الحالة.","warning");
+  }
+ }
  button.disabled=false;button.textContent="↻ تحديث البيانات";
 }
 $("watch-form").addEventListener("submit",event=>{
