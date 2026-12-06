@@ -376,7 +376,7 @@ function normalizeProviderCandles(payload) {
 
 app.post('/api/opportunities/analyze', async (req, res) => {
   const symbol = String(req.body?.symbol || '').trim();
-  if (!/^\\d{4,5}$/.test(symbol)) return res.status(400).json({ error: 'invalid_symbol' });
+  if (!/^\d{4,5}$/.test(symbol)) return res.status(400).json({ error: 'invalid_symbol' });
   const preferences = req.body?.preferences;
   const riskSettings = req.body?.riskSettings;
   if (!riskSettings || !Number.isFinite(riskSettings.capitalSar) ||
