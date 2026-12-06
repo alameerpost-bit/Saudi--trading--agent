@@ -27,10 +27,14 @@ test.before(async () => {
 });
 test.after(async()=>{await browser?.close();await new Promise(resolve=>server?.close(resolve));});
 
-function mockProvider(page,{delayed=false}={}) {
+function mockProvider(page,{delayed=false,quotaBlocked=false}={}) {
   const calls=[];
   return page.route('https://saudi-trading-agent.onrender.com/**',async route=>{
     const url=new URL(route.request().url());calls.push({method:route.request().method(),path:url.pathname});
+    if(url.pathname==='/api/provider/quota')return route.fulfill({json:{
+      provider:'SAHMK',blocked:quotaBlocked,reason:quotaBlocked?'daily_quota_exhausted':null,
+      retryAt:quotaBlocked?'2026-12-06T21:00:00.000Z':null,tradingEnabled:false
+    }});
     if(url.pathname==='/api/market/summary')return route.fulfill({json:{provider:'MOCK',data:{
       index_value:10800.5,index_change:12.5,index_change_percent:0.12,market_mood:'Bullish',
       advancing:120,declining:80,unchanged:15,timestamp:'2026-12-06T09:00:00+03:00',is_delayed:delayed
@@ -159,5 +163,33 @@ test('opportunity analysis submits saved preferences and renders guarded result'
  await page.getByText('فرصة مرشحة — تتطلب موافقتك',{exact:true}).waitFor();
  assert.match(await page.locator('#opportunity-result').innerText(),/27\.00/);
  assert.match(await page.locator('#opportunity-result').innerText(),/التداول الآلي معطّل/);
+ await page.close();
+});
+
+
+test('dashboard stops before market requests when Sahm daily quota is exhausted',async()=>{
+ const page=await browser.newPage();const calls=await mockProvider(page,{quotaBlocked:true});
+ await page.goto(origin);
+ await page.locator('#risk-modal').waitFor({state:'visible'});
+ await page.locator('#save-risk').click();
+ await page.getByText('تم إيقاف طلبات سهمك تلقائياً',{exact:true}).waitFor();
+ assert.deepEqual(calls.map(call=>call.path),['/api/provider/quota']);
+ assert.match(await page.locator('#data-status-description').innerText(),/لن يرسل النظام أي طلبات إضافية/);
+ await page.close();
+});
+
+test('dashboard fails closed when quota status endpoint is unavailable',async()=>{
+ const page=await browser.newPage();
+ await page.route('https://saudi-trading-agent.onrender.com/api/provider/quota',route=>route.fulfill({status:404,json:{error:'not_found'}}));
+ const calls=[];
+ await page.route('https://saudi-trading-agent.onrender.com/api/**',async route=>{
+  const url=new URL(route.request().url());calls.push(url.pathname);
+  return route.fulfill({status:404,json:{error:'not_found'}});
+ });
+ await page.goto(origin);
+ await page.locator('#risk-modal').waitFor({state:'visible'});
+ await page.locator('#save-risk').click();
+ await page.getByText('لم يتم إرسال طلبات إلى سهمك',{exact:true}).waitFor();
+ assert.deepEqual(calls,['/api/provider/quota']);
  await page.close();
 });
