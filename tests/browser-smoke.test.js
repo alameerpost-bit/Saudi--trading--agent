@@ -27,13 +27,16 @@ test.before(async () => {
 });
 test.after(async()=>{await browser?.close();await new Promise(resolve=>server?.close(resolve));});
 
-function mockProvider(page,{delayed=false,quotaBlocked=false}={}) {
+function mockProvider(page,{delayed=false,quotaBlocked=false,recoveryProbeRequired=false}={}) {
   const calls=[];
   return page.route('https://saudi-trading-agent.onrender.com/**',async route=>{
     const url=new URL(route.request().url());calls.push({method:route.request().method(),path:url.pathname});
     if(url.pathname==='/api/provider/quota')return route.fulfill({json:{
       provider:'SAHMK',blocked:quotaBlocked,reason:quotaBlocked?'daily_quota_exhausted':null,
-      retryAt:quotaBlocked?'2026-12-06T21:00:00.000Z':null,tradingEnabled:false
+      retryAt:quotaBlocked?'2026-12-07T08:00:00.000Z':null,recoveryProbeRequired,tradingEnabled:false
+    }});
+    if(url.pathname==='/api/health/provider')return route.fulfill({json:{
+      ok:true,provider:'SAHMK',authenticated:true,isDelayed:false,tradingEnabled:false
     }});
     if(url.pathname==='/api/market/summary')return route.fulfill({json:{provider:'MOCK',data:{
       index_value:10800.5,index_change:12.5,index_change_percent:0.12,market_mood:'Bullish',
@@ -191,5 +194,19 @@ test('dashboard fails closed when quota status endpoint is unavailable',async()=
  await page.locator('#save-risk').click();
  await page.getByText('لم يتم إرسال طلبات إلى سهمك',{exact:true}).waitFor();
  assert.deepEqual(calls,['/api/provider/quota']);
+ await page.close();
+});
+
+
+test('dashboard runs one health probe before market refresh after quota cooldown',async()=>{
+ const page=await browser.newPage();const calls=await mockProvider(page,{recoveryProbeRequired:true});
+ await page.goto(origin);
+ await page.locator('#risk-modal').waitFor({state:'visible'});
+ await page.locator('#save-risk').click();
+ await page.locator('#ticker-tasi-value').waitFor();
+ assert.equal(calls[0].path,'/api/provider/quota');
+ assert.equal(calls[1].path,'/api/health/provider');
+ assert.ok(calls.some(call=>call.path==='/api/market/summary'));
+ assert.ok(calls.every(call=>call.method==='GET'));
  await page.close();
 });
