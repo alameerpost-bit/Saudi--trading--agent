@@ -8,6 +8,7 @@ import { screenTadawulCompanies } from './src/saudi/screener.js';
 import { analyzeTechnicalOpportunity } from './src/saudi/opportunity-engine.js';
 import { normalizeArgaamFinancials } from './src/saudi/argaam-fundamentals.js';
 import { createFixedWindowRateLimiter, normalizeSahmkBaseUrl, safeProviderMessage } from './src/saudi/http-security.js';
+import { sahmkQuotaGuard } from './src/saudi/provider-quota.js';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -69,6 +70,7 @@ app.post('/api/skills/screen', (req, res) => {
 });
 
 app.get('/api/health', (_req, res) => res.json({
+  sahmkQuota: sahmkQuotaGuard.getStatus(),
   ok: true,
   provider: 'SAHMK',
   apiKeyConfigured: Boolean(API_KEY),
@@ -80,7 +82,9 @@ app.get('/api/health', (_req, res) => res.json({
   serverTime: new Date().toISOString()
 }));
 
-async function providerGet(path) {
+let sahmkRequestQueue = Promise.resolve();
+
+async function performProviderGet(path) {
   if (!API_KEY) {
     const error = new Error('SAHMK_API_KEY is not configured on the server.');
     error.status = 503;
@@ -103,16 +107,75 @@ async function providerGet(path) {
   let parsed;
   try { parsed = body ? JSON.parse(body) : {}; } catch { parsed = null; }
   if (!response.ok) {
-    const providerMessage = parsed?.error?.message || parsed?.message || `SAHMK returned HTTP ${response.status}`;
-    const error = new Error(String(providerMessage).slice(0, 220));
-    error.status = response.status;
+    const quota = sahmkQuotaGuard.recordResponse({
+      status: response.status,
+      body: parsed ?? body,
+      retryAfter: response.headers.get('retry-after')
+    });
+    const error = new Error(`SAHMK returned HTTP ${response.status}`);
+    error.status = quota.blocked ? 429 : response.status;
+    error.code = quota.blocked ? quota.reason : null;
+    error.retryAt = quota.retryAt;
     throw error;
   }
   if (parsed === null) throw new Error('SAHMK response was not valid JSON.');
   return parsed;
 }
 
+// Serialize all Sahm requests. If one response exhausts the quota, queued
+// requests are rejected locally instead of continuing to consume the quota.
+function providerGet(path) {
+  const request = sahmkRequestQueue.then(() => {
+    const quota = sahmkQuotaGuard.getStatus();
+    if (quota.blocked) {
+      const error = new Error('SAHMK request blocked by provider quota guard.');
+      error.status = 429;
+      error.code = quota.reason;
+      error.retryAt = quota.retryAt;
+      throw error;
+    }
+    return performProviderGet(path);
+  });
+  sahmkRequestQueue = request.catch(() => undefined);
+  return request;
+}
+
+function sahmkQuotaPayload(error = null) {
+  const status = sahmkQuotaGuard.getStatus();
+  return {
+    error: status.reason || error?.code || 'sahmk_rate_limited',
+    provider: 'SAHMK',
+    providerStatus: error?.status || null,
+    retryAt: status.retryAt || error?.retryAt || null,
+    retryAfterSeconds: status.blocked ? Math.max(1, Math.ceil(status.remainingMs / 1000)) : null,
+    message: status.reason === 'daily_quota_exhausted'
+      ? 'تم استنفاد الحصة اليومية لمزود سهمك. أوقف النظام الطلبات حتى بداية اليوم التالي بتوقيت الرياض.'
+      : 'تم إيقاف طلبات سهمك مؤقتاً بسبب حد الطلبات. سيعيد النظام المحاولة بعد انتهاء فترة الانتظار.',
+    tradingEnabled: false
+  };
+}
+
+function sendSahmkError(res, error, fallbackError) {
+  if (error?.code === 'daily_quota_exhausted' || error?.code === 'provider_rate_limited' ||
+      sahmkQuotaGuard.getStatus().blocked) {
+    const payload = sahmkQuotaPayload(error);
+    res.set('Retry-After', String(payload.retryAfterSeconds || 60));
+    return res.status(429).json(payload);
+  }
+  const status = error.status === 503 ? 503 : error.status === 403 ? 403 : 502;
+  return res.status(status).json({
+    error: fallbackError,
+    providerStatus: error.status || null,
+    message: safeProviderMessage(error, 'SAHMK'),
+    tradingEnabled: false
+  });
+}
+
+app.get('/api/provider/quota', (_req, res) => res.json({ provider: 'SAHMK', ...sahmkQuotaGuard.getStatus(), tradingEnabled: false }));
+
 app.get('/api/health/provider', async (_req, res) => {
+  const quota = sahmkQuotaGuard.getStatus();
+  if (quota.blocked) return res.status(429).json(sahmkQuotaPayload());
   try {
     const data = await providerGet('/market/summary/?index=TASI');
     res.json({
@@ -125,6 +188,7 @@ app.get('/api/health/provider', async (_req, res) => {
       tradingEnabled: false
     });
   } catch (error) {
+    if (error?.code === 'daily_quota_exhausted' || error?.code === 'provider_rate_limited') return res.status(429).json({ ok: false, ...sahmkQuotaPayload(error) });
     res.status(error.status === 503 ? 503 : 502).json({
       ok: false,
       provider: 'SAHMK',
@@ -141,7 +205,7 @@ app.get('/api/market/summary', async (_req, res) => {
     const data = await providerGet('/market/summary/?index=TASI');
     res.json({ provider: 'SAHMK', retrievedAt: new Date().toISOString(), data });
   } catch (error) {
-    res.status(error.status === 503 ? 503 : 502).json({ error: 'market_data_unavailable', providerStatus: error.status || null, message: safeProviderMessage(error, 'SAHMK') });
+    sendSahmkError(res, error, 'market_data_unavailable');
   }
 });
 
@@ -152,7 +216,7 @@ app.get('/api/quote/:symbol', async (req, res) => {
     const data = await providerGet(`/quote/${encodeURIComponent(symbol)}/`);
     res.json({ provider: 'SAHMK', symbol, retrievedAt: new Date().toISOString(), data });
   } catch (error) {
-    res.status(error.status === 503 ? 503 : 502).json({ error: 'quote_unavailable', providerStatus: error.status || null, message: safeProviderMessage(error, 'SAHMK') });
+    sendSahmkError(res, error, 'quote_unavailable');
   }
 });
 
@@ -452,13 +516,9 @@ app.post('/api/opportunities/analyze', async (req, res) => {
     });
     res.json({ provider: 'SAHMK', interval, retrievedAt: new Date().toISOString(), ...result });
   } catch (error) {
+    if (error?.code === 'daily_quota_exhausted' || error?.code === 'provider_rate_limited') return res.status(429).json(sahmkQuotaPayload(error));
     const status = error.status === 503 ? 503 : error.status === 403 ? 403 : 502;
-    res.status(status).json({
-      error: error.status === 403 ? 'historical_data_plan_required' : 'opportunity_analysis_unavailable',
-      providerStatus: error.status || null,
-      message: safeProviderMessage(error, 'SAHMK'),
-      tradingEnabled: false
-    });
+    res.status(status).json({ error: error.status === 403 ? 'historical_data_plan_required' : 'opportunity_analysis_unavailable', providerStatus: error.status || null, message: safeProviderMessage(error, 'SAHMK'), tradingEnabled: false });
   }
 });
 
