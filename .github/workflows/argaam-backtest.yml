@@ -71,3 +71,5 @@ jobs:
 
       - if: github.event_name == 'push' && github.event.head_commit.message == 'Run historical skill comparison second group' && github.run_attempt == 1
         run: node scripts/argaam-private-evaluation.js skills-alternate
+
+      # Second group runs as a separate bounded provider session.
