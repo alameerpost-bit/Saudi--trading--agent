@@ -66,3 +66,13 @@ body.risk-modal-open{overflow:hidden}
 
 .nav-link.nav-action{width:100%;background:transparent;text-align:right;cursor:pointer}
 .nav-link.nav-action:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+/* Editable recommendation preferences. */
+.preference-field{display:grid;gap:6px;margin:13px 0}
+.preference-field label{color:#d5dfe7;font-size:10px;font-weight:700}
+.preference-field small{color:var(--muted);font-size:9px;line-height:1.6}
+.preference-field .field-input{width:100%;min-height:40px;padding:9px 11px;border:1px solid #354b5d;border-radius:8px;background:#101d29;color:var(--text);font:inherit;font-size:11px}
+.preference-field .field-input:focus{outline:2px solid #a98d54;outline-offset:2px}
+.preference-actions{display:flex;justify-content:flex-start;gap:8px;flex-wrap:wrap;margin-top:17px}
+#recommendation-preferences-status{min-height:30px;margin-top:10px;line-height:1.7}
+@media(max-width:760px){.preference-actions .btn{flex:1}}
