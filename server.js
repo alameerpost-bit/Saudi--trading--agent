@@ -9,6 +9,7 @@ import { analyzeTechnicalOpportunity } from './src/saudi/opportunity-engine.js';
 import { normalizeArgaamFinancials } from './src/saudi/argaam-fundamentals.js';
 import { createFixedWindowRateLimiter, normalizeSahmkBaseUrl, safeProviderMessage } from './src/saudi/http-security.js';
 import { sahmkQuotaGuard } from './src/saudi/provider-quota.js';
+import { normalizeArgaamMarketCandidate, selectMarketSource } from './src/saudi/provider-arbitration.js';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -509,20 +510,20 @@ app.post('/api/opportunities/analyze', async (req, res) => {
     });
   }
   const interval = style === 'scalp' ? '5min' : '1d';
-  const limit = style === 'invest' ? 500 : style === 'scalp' ? 250 : 180;
+  const limit = style === 'scalp' ? 250 : 180;
+  const nowMs = Date.now();
+  let sahmCandidate = null;
+  let quotaExhausted = false;
   try {
-    const [quoteResponse, marketResponse, historyResponse] = await Promise.all([
-      providerGet(`/quote/${encodeURIComponent(symbol)}/`),
-      providerGet('/market/summary/?index=TASI'),
-      providerGet(`/historical/${encodeURIComponent(symbol)}/?interval=${interval}&limit=${limit}&offset=0`)
-    ]);
+    const quoteResponse = await providerGet(`/quote/${encodeURIComponent(symbol)}/`);
+    const marketResponse = await providerGet('/market/summary/?index=TASI');
+    const historyResponse = await providerGet(`/historical/${encodeURIComponent(symbol)}/?interval=${interval}&limit=${limit}&offset=0`);
     const quote = quoteResponse?.data ?? quoteResponse;
     const market = marketResponse?.data ?? marketResponse;
-    const candles = normalizeProviderCandles(historyResponse);
-    const result = analyzeTechnicalOpportunity({
-      symbol,
+    sahmCandidate = {
+      provider: 'SAHMK', symbol,
       quote: {
-        provider: 'SAHMK',
+        provider: 'SAHMK', symbol,
         price: firstFinite(quote?.price, quote?.last_price, quote?.close),
         isDelayed: quote?.is_delayed,
         sourceTimestamp: quote?.updated_at ?? quote?.timestamp ?? quote?.time,
@@ -534,17 +535,84 @@ app.post('/api/opportunities/analyze', async (req, res) => {
         timestamp: market?.timestamp ?? market?.updated_at,
         changePercent: firstFinite(market?.index_change_percent, market?.change_percent)
       },
-      candles,
-      preferences,
-      riskSettings,
-      transactionCosts: { commissionPercent, slippageBps }
-    });
-    res.json({ provider: 'SAHMK', interval, retrievedAt: new Date().toISOString(), ...result });
+      candles: normalizeProviderCandles(historyResponse)
+    };
   } catch (error) {
-    if (error?.code === 'daily_quota_exhausted' || error?.code === 'provider_rate_limited') return res.status(429).json(sahmkQuotaPayload(error));
-    const status = error.status === 503 ? 503 : error.status === 403 ? 403 : 502;
-    res.status(status).json({ error: error.status === 403 ? 'historical_data_plan_required' : 'opportunity_analysis_unavailable', providerStatus: error.status || null, message: safeProviderMessage(error, 'SAHMK'), tradingEnabled: false });
+    quotaExhausted = error?.code === 'daily_quota_exhausted' || error?.code === 'provider_rate_limited' || sahmkQuotaGuard.getStatus().blocked;
+    if (!quotaExhausted) {
+      const status = error.status === 503 ? 503 : error.status === 403 ? 403 : 502;
+      return res.status(status).json({
+        error: error.status === 403 ? 'historical_data_plan_required' : 'opportunity_analysis_unavailable',
+        providerStatus: error.status || null,
+        message: safeProviderMessage(error, 'SAHMK'),
+        tradingEnabled: false
+      });
+    }
   }
+
+  let argaamCandidate = null;
+  if (quotaExhausted && ARGAAM_API_KEY) {
+    try {
+      const today = new Date(nowMs).toISOString().slice(0, 10);
+      const from = new Date(nowMs - 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const [identity, quotePayload, marketPayload, historyPayload] = await Promise.all([
+        argaamGet(`/companies/by-symbol/${encodeURIComponent(symbol)}`, new URLSearchParams({ marketId: String(ARGAAM_TADAWUL_MARKET_ID) })),
+        argaamGet(`/companies/${encodeURIComponent(symbol)}/price`, argaamParams({})),
+        argaamGet(`/markets/${ARGAAM_TADAWUL_MARKET_ID}/data`, new URLSearchParams()),
+        argaamGet(`/companies/${encodeURIComponent(symbol)}/price/history`, argaamParams({ from, to: today }))
+      ]);
+      argaamCandidate = normalizeArgaamMarketCandidate({
+        symbol, identity, quotePayload, marketPayload,
+        candles: normalizeProviderCandles(historyPayload),
+        retrievedAt: new Date().toISOString()
+      });
+    } catch {
+      argaamCandidate = null;
+    }
+  }
+
+  const selection = selectMarketSource({
+    sahm: sahmCandidate,
+    argaam: argaamCandidate,
+    symbol,
+    nowMs,
+    maxQuoteAgeMs: 60_000,
+    maxMarketAgeMs: 60_000
+  });
+  if (!selection.selected) {
+    return res.json({
+      symbol, market: 'Tadawul', currency: 'SAR',
+      resultType: 'advisory_analysis_only_no_order',
+      status: 'BLOCKED', eligible: false, recommendation: null,
+      reasons: ['no_verified_fresh_market_source', ...(selection.checks.SAHMK?.reasons || []).map(reason => 'sahmk_' + reason), ...(selection.checks.ARGAAM_SANDBOX?.reasons || []).map(reason => 'argaam_' + reason)],
+      source: null, sourceTimestamp: null,
+      sourceChecks: selection.checks,
+      quotaExhausted,
+      tradingEnabled: false,
+      userApprovalRequired: true,
+      analyzedAt: new Date(nowMs).toISOString()
+    });
+  }
+
+  const selected = selection.selected;
+  const result = analyzeTechnicalOpportunity({
+    symbol,
+    quote: selected.quote,
+    market: selected.market,
+    candles: selected.candles,
+    preferences: suppliedPreferences,
+    riskSettings,
+    transactionCosts: { commissionPercent, slippageBps }
+  }, { nowMs });
+  res.json({
+    provider: selection.provider,
+    interval,
+    retrievedAt: new Date().toISOString(),
+    sourceChecks: selection.checks,
+    fallbackUsed: selection.provider === 'ARGAAM_SANDBOX',
+    quotaExhausted,
+    ...result
+  });
 });
 
 export { app };
