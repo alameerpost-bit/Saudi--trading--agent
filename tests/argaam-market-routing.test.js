@@ -13,11 +13,14 @@ test('Argaam Tadawul routing uses TASI MarketID 3 consistently', () => {
   assert.ok(argaam.includes("marketId: String(ARGAAM_TADAWUL_MARKET_ID)"));
   assert.ok(argaam.includes("`/markets/${ARGAAM_TADAWUL_MARKET_ID}/data`"));
   assert.ok(argaam.includes("normalizeArgaamFinancials(data, { symbol, marketId: ARGAAM_TADAWUL_MARKET_ID })"));
-  assert.doesNotMatch(argaam, /marketId:\\s*1|marketId:\\s*'1'|marketIds:\\s*'1'|markets\\/1\\/data/);
+  assert.ok(!argaam.includes("marketId: 1"));
+  assert.ok(!argaam.includes("marketId: '1'"));
+  assert.ok(!argaam.includes("marketIds: '1'"));
+  assert.ok(!argaam.includes("/markets/1/data"));
 });
 
 test('Argaam exposes a read-only market catalogue verification route', () => {
-  assert.match(argaam, /app\\.get\\('\/api\/argaam\/markets'/);
-  assert.match(argaam, /argaamGet\\('\/markets'\\)/);
-  assert.doesNotMatch(argaam, /app\\.(post|put|patch|delete)\\(.*argaam/i);
+  assert.ok(argaam.includes("app.get('/api/argaam/markets'"));
+  assert.ok(argaam.includes("argaamGet('/markets')"));
+  assert.ok(!/app\.(post|put|patch|delete)\([^\n]*argaam/i.test(argaam));
 });
