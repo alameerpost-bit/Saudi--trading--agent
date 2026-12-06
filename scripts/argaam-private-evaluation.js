@@ -21,7 +21,7 @@ const references={'2026-09-09':11015.72,'2026-09-10':11007.27};
 const received=[];
 const group=process.argv[2] ?? 'original';
 const alternate=['1150','1211','2280','5110','2350'];
-const symbols=group==='skills-alternate' ? alternate : group==='skills-original' ? SAMPLE_SYMBOLS : group==='research-alternate' ? alternate : group==='research-original' ? SAMPLE_SYMBOLS : group==='diagnostic-alternate' ? alternate : group==='diagnostic' ? SAMPLE_SYMBOLS : group==='alternate' ? alternate : group==='original' ? SAMPLE_SYMBOLS : null;
+const symbols=group==='complementary-all' ? [...SAMPLE_SYMBOLS,...alternate] : group==='skills-alternate' ? alternate : group==='skills-original' ? SAMPLE_SYMBOLS : group==='research-alternate' ? alternate : group==='research-original' ? SAMPLE_SYMBOLS : group==='diagnostic-alternate' ? alternate : group==='diagnostic' ? SAMPLE_SYMBOLS : group==='alternate' ? alternate : group==='original' ? SAMPLE_SYMBOLS : null;
 if(!symbols) throw new Error('invalid_evaluation_group');
 const fail = (reason) => { throw new Error(reason); };
 function encrypted(value) {
@@ -60,7 +60,21 @@ try {
   const benchmarkCandles=await load('TASI');
   const stocks={};
   for(const symbol of symbols) stocks[symbol]=await load(symbol);
-  if(group==='skills-original'||group==='skills-alternate'){
+  if(group==='complementary-all'){
+    const assumptions={capitalSar:2000,riskPercent:1,slippageBps:10,provenance:'ARGAAM_SANDBOX_PRIVATE_EVALUATION',privateEvaluation:true,skillProfile:'combined'};
+    const fields=['trades','wins','netReturnPercent','maxDrawdownPercent','profitFactor','eligibleSignals','momentumRejected','sectorRejected','sectorUnavailable','qualityRejected','routeSkipped','grossProfitSar','grossLossSar','benchmarkReturnPercent','byRegime'];
+    const variants={};
+    for(const [name,strategy,profile] of [
+      ...['corrected_baseline','breakout','support_rebound','trend_pullback'].flatMap(strategy=>['none','momentum','sector','quality','allocation'].map(profile=>[strategy+'_'+profile,strategy,profile])),
+      ['adaptive_regime','corrected_baseline','regime'],['adaptive_all','corrected_baseline','all']
+    ]){
+      const input={stocks,benchmarkCandles,...assumptions,researchStrategy:strategy==='corrected_baseline'?null:strategy,complementaryProfile:profile,walkForward:profile==='all'||profile==='regime'};
+      const trim=r=>({train:fields.map(f=>r.train.summary[f]??null),test:fields.map(f=>r.test.summary[f]??null),
+        windows:r.chronologicalWindows?.map(w=>({period:w.period,metrics:fields.map(f=>w.summary[f]??null)}))??null});
+      variants[name]={base:trim(backtestPortfolio({...input,commissionPercent:0})),costs:trim(backtestPortfolio({...input,commissionPercent:0.155}))};
+    }
+    console.log('PRIVATE_EVALUATION_ENCRYPTED='+encrypted({ok:true,group,assumptions,fields,variants,limitations:['Sandbox provisional, reused dates; no selection or live activation','10 fixed stocks, broad peer groups only; no official point-in-time sector index','Allocation fixed at each window start and capped; unused capital held in cash; no pooled cash or dynamic rebalancing','Chronological windows are repeated exploratory evaluations, not independent future validation']}));
+  } else if(group==='skills-original'||group==='skills-alternate'){
     const assumptions={capitalSar:1000,riskPercent:1,slippageBps:10,provenance:'ARGAAM_SANDBOX_PRIVATE_EVALUATION',privateEvaluation:true};
     const fields=['trades','wins','netReturnPercent','maxDrawdownPercent','profitFactor','eligibleSignals','skillScreenRejected','skillBudgetRejected','grossProfitSar','grossLossSar'];
     const variants={};
