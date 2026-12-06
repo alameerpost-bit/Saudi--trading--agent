@@ -106,16 +106,21 @@ async function performProviderGet(path) {
   const body = await response.text();
   let parsed;
   try { parsed = body ? JSON.parse(body) : {}; } catch { parsed = null; }
-  if (!response.ok) {
-    const quota = sahmkQuotaGuard.recordResponse({
-      status: response.status,
-      body: parsed ?? body,
-      retryAfter: response.headers.get('retry-after')
-    });
-    const error = new Error(`SAHMK returned HTTP ${response.status}`);
-    error.status = quota.blocked ? 429 : response.status;
-    error.code = quota.blocked ? quota.reason : null;
+  const quota = sahmkQuotaGuard.recordResponse({
+    status: response.status,
+    body: parsed ?? body,
+    retryAfter: response.headers.get('retry-after')
+  });
+  if (quota.blocked) {
+    const error = new Error('SAHMK provider quota or rate limit reached.');
+    error.status = 429;
+    error.code = quota.reason;
     error.retryAt = quota.retryAt;
+    throw error;
+  }
+  if (!response.ok) {
+    const error = new Error(`SAHMK returned HTTP ${response.status}`);
+    error.status = response.status;
     throw error;
   }
   if (parsed === null) throw new Error('SAHMK response was not valid JSON.');
