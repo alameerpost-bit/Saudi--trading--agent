@@ -89,6 +89,8 @@ export function normalizeArgaamMarketCandidate({ symbol, identity, quotePayload,
 
 export function verifyMarketSource(candidate, { symbol, nowMs = Date.now(), maxQuoteAgeMs = 60_000, maxMarketAgeMs = 60_000 } = {}) {
   const reasons = [...(candidate?.reasons || [])];
+  // Defense in depth: Sandbox data is never authoritative, even without normalization.
+  if (candidate?.provider === 'ARGAAM_SANDBOX') reasons.push('argaam_sandbox_not_authoritative_for_live_recommendations');
   const quote = candidate?.quote;
   const market = candidate?.market;
   if (!candidate || normalizeSymbol(candidate.symbol) !== normalizeSymbol(symbol)) reasons.push('source_symbol_mismatch');
