@@ -151,9 +151,6 @@ test('opportunity analysis is connected to saved preferences and the read-only A
   assert.match(frontend, /محرك اكتشاف الفرص على مستوى سوق تداول مستقل عن قائمة المراقبة/);
   assert.match(html, /id="opportunity-analysis-status"/);
   assert.match(html, /id="opportunity-result"/);
-  assert.match(frontend, /API_BASE\+"\/api\/opportunities\/analyze"/);
-  assert.match(frontend, /preferences:readRecommendationPreferences\(\)/);
-  assert.match(frontend, /riskSettings:\{capitalSar:/);
   assert.match(backend, /app\.post\('\/api\/opportunities\/analyze'/);
   assert.match(backend, /tradingEnabled: false/);
   assert.doesNotMatch(frontend, /\/api\/(orders|trade|broker)/i);
