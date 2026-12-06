@@ -21,7 +21,7 @@ const references={'2026-09-09':11015.72,'2026-09-10':11007.27};
 const received=[];
 const group=process.argv[2] ?? 'original';
 const alternate=['1150','1211','2280','5110','2350'];
-const symbols=group==='complementary-all' ? [...SAMPLE_SYMBOLS,...alternate] : group==='skills-alternate' ? alternate : group==='skills-original' ? SAMPLE_SYMBOLS : group==='research-alternate' ? alternate : group==='research-original' ? SAMPLE_SYMBOLS : group==='diagnostic-alternate' ? alternate : group==='diagnostic' ? SAMPLE_SYMBOLS : group==='alternate' ? alternate : group==='original' ? SAMPLE_SYMBOLS : null;
+const symbols=group==='complementary-all' ? [...alternate,...SAMPLE_SYMBOLS] : group==='skills-alternate' ? alternate : group==='skills-original' ? SAMPLE_SYMBOLS : group==='research-alternate' ? alternate : group==='research-original' ? SAMPLE_SYMBOLS : group==='diagnostic-alternate' ? alternate : group==='diagnostic' ? SAMPLE_SYMBOLS : group==='alternate' ? alternate : group==='original' ? SAMPLE_SYMBOLS : null;
 if(!symbols) throw new Error('invalid_evaluation_group');
 const fail = (reason) => { throw new Error(reason); };
 function encrypted(value) {
