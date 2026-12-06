@@ -21,21 +21,6 @@
 <main class="main-content">
 <section id="dashboard" class="page-section">
 <div class="page-heading"><div><span class="eyebrow">الأحد · السوق السعودي</span><h1>نظرة عامة على السوق</h1><p>قراءة موحدة للسوق، جودة البيانات، وحالة فرص التداول.</p></div><button class="btn btn-secondary" id="refresh-data" type="button">↻ تحديث البيانات</button></div>
-<div class="market-ticker" role="region" aria-label="شريط المؤشر العام">
- <div class="ticker-label"><span class="ticker-live-dot"></span><span>المؤشر العام</span><small>TASI</small></div>
- <div class="ticker-window" dir="ltr"><div class="ticker-track">
-  <div class="ticker-group" aria-hidden="false"><span class="ticker-caption">تاسي</span><strong class="ticker-value" id="ticker-tasi-value">—</strong><span class="ticker-change" id="ticker-tasi-change">—</span><span class="ticker-percent" id="ticker-tasi-percent">—</span><span class="ticker-divider">◆</span><span class="ticker-caption">السوق السعودي</span></div>
-  <div class="ticker-group" aria-hidden="true"><span class="ticker-caption">تاسي</span><strong class="ticker-value" id="ticker-tasi-value-copy">—</strong><span class="ticker-change" id="ticker-tasi-change-copy">—</span><span class="ticker-percent" id="ticker-tasi-percent-copy">—</span><span class="ticker-divider">◆</span><span class="ticker-caption">السوق السعودي</span></div>
- </div></div>
- <span class="ticker-direction" aria-hidden="true">←</span>
-</div>
-<div class="notice" id="data-notice" data-kind="neutral"><span class="notice-indicator"></span><div><b id="data-status-title">جارٍ الاتصال بمصدر البيانات…</b><p id="data-status-detail">يتم التحقق من اتصال SAHMK وحداثة القراءات.</p><small id="last-retrieved">لم يتم الجلب بعد.</small></div><span class="source-label">SAHMK</span></div>
-<div class="section-kicker"><span>مؤشرات السوق</span><small>تُعرض القيم كما وردت من المزود</small></div>
-<div class="market-grid">
-
-<article class="panel stat-panel"><span class="eyebrow">اتساع السوق</span><div class="breadth-row"><div><strong id="advancing">—</strong><small>مرتفع</small></div><div><strong id="declining">—</strong><small>منخفض</small></div><div><strong id="unchanged">—</strong><small>مستقر</small></div></div><div class="breadth-bar" role="img" aria-label="توزيع الأسهم المرتفعة والمنخفضة والمستقرة"><span id="breadth-advancing"></span><span id="breadth-declining"></span><span id="breadth-unchanged"></span></div><div class="stat-foot">اتساع السوق يوضح مشاركة الأسهم في الحركة، ولا يُستنتج من تغير تاسي.</div></article>
-
-</div>
 <div class="system-ticker" role="region" aria-label="شريط حالة المنظومة">
  <div class="system-ticker-label"><span class="system-live-dot"></span><b>حالة المنظومة</b></div>
  <div class="system-ticker-window" dir="ltr"><div class="system-ticker-track">
@@ -60,6 +45,22 @@
  </div></div>
  <span class="system-ticker-direction" aria-hidden="true">←</span>
 </div>
+<div class="market-ticker" role="region" aria-label="شريط المؤشر العام">
+ <div class="ticker-label"><span class="ticker-live-dot"></span><span>المؤشر العام</span><small>TASI</small></div>
+ <div class="ticker-window" dir="ltr"><div class="ticker-track">
+  <div class="ticker-group" aria-hidden="false"><span class="ticker-caption">تاسي</span><strong class="ticker-value" id="ticker-tasi-value">—</strong><span class="ticker-change" id="ticker-tasi-change">—</span><span class="ticker-percent" id="ticker-tasi-percent">—</span><span class="ticker-divider">◆</span><span class="ticker-caption">السوق السعودي</span></div>
+  <div class="ticker-group" aria-hidden="true"><span class="ticker-caption">تاسي</span><strong class="ticker-value" id="ticker-tasi-value-copy">—</strong><span class="ticker-change" id="ticker-tasi-change-copy">—</span><span class="ticker-percent" id="ticker-tasi-percent-copy">—</span><span class="ticker-divider">◆</span><span class="ticker-caption">السوق السعودي</span></div>
+ </div></div>
+ <span class="ticker-direction" aria-hidden="true">←</span>
+</div>
+<div class="notice" id="data-notice" data-kind="neutral"><span class="notice-indicator"></span><div><b id="data-status-title">جارٍ الاتصال بمصدر البيانات…</b><p id="data-status-detail">يتم التحقق من اتصال SAHMK وحداثة القراءات.</p><small id="last-retrieved">لم يتم الجلب بعد.</small></div><span class="source-label">SAHMK</span></div>
+<div class="section-kicker"><span>مؤشرات السوق</span><small>تُعرض القيم كما وردت من المزود</small></div>
+<div class="market-grid">
+
+<article class="panel stat-panel"><span class="eyebrow">اتساع السوق</span><div class="breadth-row"><div><strong id="advancing">—</strong><small>مرتفع</small></div><div><strong id="declining">—</strong><small>منخفض</small></div><div><strong id="unchanged">—</strong><small>مستقر</small></div></div><div class="breadth-bar" role="img" aria-label="توزيع الأسهم المرتفعة والمنخفضة والمستقرة"><span id="breadth-advancing"></span><span id="breadth-declining"></span><span id="breadth-unchanged"></span></div><div class="stat-foot">اتساع السوق يوضح مشاركة الأسهم في الحركة، ولا يُستنتج من تغير تاسي.</div></article>
+
+</div>
+
 </section>
 <section id="opportunities" class="page-section">
 <div class="page-heading"><div><span class="eyebrow">AUTOMATED SCAN</span><h2>فرص الدخول</h2><p>يحلل النظام الفرص تلقائياً؛ لا حاجة لاختيار الأسهم يدوياً.</p></div><span class="status-chip warning">بوابة البيانات مفعّلة</span></div>
