@@ -43,15 +43,17 @@ function mockProvider(page,{delayed=false}={}) {
   }).then(()=>calls);
 }
 
-test('dashboard v2 loads all agreed sections and shows 11 disabled skills',async()=>{
+test('dashboard v2 exposes only trader-facing sections and hides internal roadmap and skills',async()=>{
  const page=await browser.newPage();const calls=await mockProvider(page);
- await page.goto(origin);await page.getByText('مهارة 11').waitFor();
+ await page.goto(origin);
  await page.locator('#risk-modal').waitFor({state:'visible'});
  await page.locator('#save-risk').click();
  assert.equal(await page.locator('#risk-modal').isVisible(),false);
- assert.equal(await page.locator('.nav-link').count(),6);
- assert.equal(await page.locator('.skill-item').count(),11);
- assert.equal(await page.locator('.skill-state').count(),11);
+ assert.equal(await page.locator('.nav-link').count(),5);
+ assert.equal(await page.locator('#roadmap').count(),0);
+ assert.equal(await page.locator('.skills-panel').count(),0);
+ assert.equal(await page.locator('.skill-item').count(),0);
+ assert.ok(!calls.some(call=>call.path==='/api/skills'));
  assert.equal((await page.locator('#ticker-tasi-value').innerText()).trim(),'10,800.50');
  assert.match(await page.locator('#data-status-title').innerText(),/التوصيات ما زالت محجوبة/);
  assert.match(await page.locator('#opportunities-title').innerText(),/لا توجد فرص دخول/);
@@ -100,7 +102,7 @@ test('recommendation governance is absent from dashboard content and opens only 
 
 test('delayed market data is visibly blocked and never creates an entry signal',async()=>{
  const page=await browser.newPage();await mockProvider(page,{delayed:true});
- await page.goto(origin);await page.getByText('مهارة 11').waitFor();
+ await page.goto(origin);
  await page.waitForFunction(()=>document.querySelector('#data-status-title')?.textContent==='البيانات متأخرة');
  assert.match(await page.locator('#quality-health').innerText(),/محجوبة/);
  assert.match(await page.locator('#opportunities-title').innerText(),/لا توجد فرص دخول مؤكدة/);
