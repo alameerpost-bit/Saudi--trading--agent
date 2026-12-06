@@ -39,12 +39,36 @@ app.use((req, res, next) => {
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
     'Cross-Origin-Resource-Policy': 'same-site',
     'X-Permitted-Cross-Domain-Policies': 'none',
-    'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+    'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
   });
   if (req.secure) res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   next();
 });
 app.use(express.json({ limit: '256kb' }));
+
+// Serve the browser application from the same Render origin as its read-only API.
+// Keep this allowlist explicit: do not expose source, tests, secrets, or repository files.
+const PUBLIC_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)));
+const publicAssets = {
+  '/styles.css': 'styles.css',
+  '/app.js': 'app.js',
+  '/manifest.webmanifest': 'manifest.webmanifest',
+  '/icon.svg': 'icon.svg'
+};
+app.get('/', (_req, res) => {
+  res.set('Cache-Control', 'no-cache');
+  res.sendFile(resolve(PUBLIC_DIR, 'index.html'));
+});
+app.get('/index.html', (_req, res) => {
+  res.set('Cache-Control', 'no-cache');
+  res.sendFile(resolve(PUBLIC_DIR, 'index.html'));
+});
+for (const [route, filename] of Object.entries(publicAssets)) {
+  app.get(route, (_req, res) => {
+    res.set('Cache-Control', 'public, max-age=300');
+    res.sendFile(resolve(PUBLIC_DIR, filename));
+  });
+}
 app.use('/api', createFixedWindowRateLimiter({ windowMs: 15 * 60 * 1000, max: 180 }));
 app.use(['/api/market', '/api/quote', '/api/history', '/api/argaam'], createFixedWindowRateLimiter({ windowMs: 60 * 1000, max: 30 }));
 app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
