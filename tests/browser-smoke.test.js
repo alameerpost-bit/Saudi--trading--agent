@@ -100,6 +100,38 @@ test('recommendation governance is absent from dashboard content and opens only 
  await page.close();
 });
 
+test('recommendation preferences are editable, validated and persisted locally',async()=>{
+ const page=await browser.newPage();await mockProvider(page);
+ await page.goto(origin);
+ await page.locator('#risk-modal').waitFor({state:'visible'});
+ await page.locator('#save-risk').click();
+ await page.locator('#open-recommendation-controls-nav').click();
+ assert.equal(await page.locator('#preference-style').inputValue(),'swing');
+ assert.equal(await page.locator('#preference-risk').inputValue(),'balanced');
+ assert.equal(await page.locator('#preference-rr').inputValue(),'2');
+ assert.equal(await page.locator('#preference-liquidity').inputValue(),'auto');
+ await page.locator('#preference-style').selectOption('invest');
+ await page.locator('#preference-risk').selectOption('conservative');
+ await page.locator('#preference-rr').selectOption('3');
+ await page.locator('#preference-liquidity').selectOption('high');
+ await page.locator('#save-recommendation-preferences').click();
+ assert.match(await page.locator('#recommendation-preferences-status').innerText(),/حُفظت التفضيلات/);
+ await page.reload();
+ await page.locator('#risk-modal').waitFor({state:'visible'});
+ await page.locator('#save-risk').click();
+ await page.locator('#open-recommendation-controls-nav').click();
+ assert.equal(await page.locator('#preference-style').inputValue(),'invest');
+ assert.equal(await page.locator('#preference-risk').inputValue(),'conservative');
+ assert.equal(await page.locator('#preference-rr').inputValue(),'3');
+ assert.equal(await page.locator('#preference-liquidity').inputValue(),'high');
+ await page.locator('#reset-recommendation-preferences').click();
+ assert.equal(await page.locator('#preference-style').inputValue(),'swing');
+ assert.equal(await page.locator('#preference-risk').inputValue(),'balanced');
+ assert.equal(await page.locator('#preference-rr').inputValue(),'2');
+ assert.equal(await page.locator('#preference-liquidity').inputValue(),'auto');
+ await page.close();
+});
+
 test('delayed market data is visibly blocked and never creates an entry signal',async()=>{
  const page=await browser.newPage();await mockProvider(page,{delayed:true});
  await page.goto(origin);
