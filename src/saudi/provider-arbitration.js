@@ -68,7 +68,7 @@ export function normalizeArgaamMarketCandidate({ symbol, identity, quotePayload,
     ? quoteSymbol === normalizeSymbol(symbol)
     : identityCompanyId !== null && quoteCompanyId !== null && identityCompanyId === quoteCompanyId;
   if (identitySymbol !== normalizeSymbol(symbol) || !quoteIdentityMatches) reasons.push('argaam_symbol_identity_mismatch');
-  if ([identityMarketId, quoteMarketId, marketId].some(value => value !== null && value !== 3)) reasons.push('argaam_market_id_mismatch');
+  if ([identityMarketId, quoteMarketId, marketId].some(value => value !== null && value !== 1)) reasons.push('argaam_market_id_mismatch');
   if (!finite(price) || price <= 0) reasons.push('argaam_quote_price_missing');
   if (delayedValue !== false) reasons.push('argaam_quote_delay_status_not_verified_false');
   if (marketDelayedValue !== false) reasons.push('argaam_tasi_delay_status_not_verified_false');
@@ -79,7 +79,7 @@ export function normalizeArgaamMarketCandidate({ symbol, identity, quotePayload,
   return {
     provider: 'ARGAAM_SANDBOX',
     symbol: normalizeSymbol(symbol),
-    marketId: 3,
+    marketId: 1,
     quote: { provider: 'ARGAAM_SANDBOX', symbol: normalizeSymbol(symbol), marketId: 3, price, isDelayed: delayedValue, sourceTimestamp: quoteTimestamp, retrievedAt },
     market: { provider: 'ARGAAM_SANDBOX', marketId: 3, isDelayed: marketDelayedValue, timestamp: marketTimestamp, changePercent },
     candles: Array.isArray(candles) ? candles : [],
@@ -94,7 +94,7 @@ export function verifyMarketSource(candidate, { symbol, nowMs = Date.now(), maxQ
   if (!candidate || normalizeSymbol(candidate.symbol) !== normalizeSymbol(symbol)) reasons.push('source_symbol_mismatch');
   if (candidate && candidate.quote?.provider !== candidate.provider) reasons.push('quote_provider_mismatch');
   if (candidate && candidate.market?.provider !== candidate.provider) reasons.push('market_provider_mismatch');
-  if (candidate?.provider === 'ARGAAM_SANDBOX' && candidate.marketId !== 3) reasons.push('argaam_market_id_mismatch');
+  if (candidate?.provider === 'ARGAAM_SANDBOX' && candidate.marketId !== 1) reasons.push('argaam_market_id_mismatch');
   if (!quote || normalizeSymbol(quote.symbol) !== normalizeSymbol(symbol)) reasons.push('quote_symbol_mismatch');
   if (!quote || quote.isDelayed !== false) reasons.push('quote_delayed_or_delay_status_unknown');
   if (!market || market.isDelayed !== false) reasons.push('tasi_delayed_or_delay_status_unknown');
