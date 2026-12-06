@@ -453,9 +453,9 @@ app.get('/api/argaam/quote/:symbol/history', async (req, res) => {
     return res.status(400).json({ error: 'invalid_date_range', message: 'Provide from and to as YYYY-MM-DD, with from <= to.' });
   }
   try {
-    const params = argaamParams({ from, to });
+    const params = new URLSearchParams({ from, to, marketId: String(ARGAAM_HISTORY_MARKET_ID) });
     const data = await argaamGet(`/companies/${encodeURIComponent(symbol)}/price/history`, params);
-    res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: ARGAAM_TADAWUL_MARKET_ID, from, to, retrievedAt: new Date().toISOString(), data });
+    res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: ARGAAM_HISTORY_MARKET_ID, from, to, retrievedAt: new Date().toISOString(), data });
   } catch (error) { argaamError(res, error); }
 });
 

@@ -34,3 +34,9 @@ test('TASI historical benchmark uses market ID 3 and Argaam index operations', (
   assert.ok(!argaam.includes(`/markets/3/data/history`));
   assert.ok(!argaam.includes('/markets/1/indicators'));
 });
+
+test('historical stock price requests also use market 3', () => {
+  const route = source.slice(source.indexOf("app.get('/api/argaam/quote/:symbol/history'"), source.indexOf("app.get('/api/argaam/market/summary'"));
+  assert.ok(route.includes("marketId: String(ARGAAM_HISTORY_MARKET_ID)"));
+  assert.ok(route.includes("marketId: ARGAAM_HISTORY_MARKET_ID"));
+});
