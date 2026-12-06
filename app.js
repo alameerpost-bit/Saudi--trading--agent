@@ -1,113 +1,100 @@
 const $ = id => document.getElementById(id);
 const API_BASE = "https://saudi-trading-agent.onrender.com";
-const STORAGE_KEY = "saudi-agent-watchlist-v1";
-let symbols = [];
-let quoteCache = {};
-let marketCache = null;
-try { symbols = JSON.parse(localStorage.getItem(STORAGE_KEY) || '["2222"]'); } catch { symbols = ["2222"]; }
+const WATCH_KEY = "saudi-agent-watchlist-v2";
+const RISK_KEY = "saudi-agent-risk-v1";
+let symbols = readJSON(WATCH_KEY, ["2222"]);
+let quotes = {};
+let market = null;
+let selectedSymbol = null;
 if (!Array.isArray(symbols)) symbols = ["2222"];
-if (!symbols.length) symbols = ["2222"];
-function persist(){ try { localStorage.setItem(STORAGE_KEY, JSON.stringify(symbols)); } catch {} }
-function money(value){ return Number.isFinite(Number(value)) ? Number(value).toLocaleString("ar-SA",{minimumFractionDigits:2,maximumFractionDigits:2}) : "—"; }
-function setStatus(title, detail, kind="neutral"){
-  const box=$("data-notice"); box.dataset.kind=kind;
-  $("data-status-title").textContent=title; $("data-status-detail").textContent=detail;
-}
+symbols = [...new Set(symbols.filter(s => /^\d{4,5}$/.test(String(s))))].slice(0,30);
+const savedRisk = readJSON(RISK_KEY, { capital: 1000, risk: 1 });
+$("capital").value = validCapital(savedRisk.capital) ? savedRisk.capital : 1000;
+$("risk").value = validRiskPercent(savedRisk.risk) ? savedRisk.risk : 1;
+function readJSON(key, fallback){try{return JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback));}catch{return fallback;}}
+function persistWatch(){try{localStorage.setItem(WATCH_KEY,JSON.stringify(symbols));}catch{}}
+function money(value,digits=2){const n=Number(value);return Number.isFinite(n)?n.toLocaleString("en-US",{minimumFractionDigits:digits,maximumFractionDigits:digits}):"—";}
+function signed(value){const n=Number(value);return Number.isFinite(n)?(n>0?"+":"")+money(n):"—";}
+function validCapital(value){return Number.isFinite(Number(value))&&Number(value)>0;}
+function validRiskPercent(value){return Number.isFinite(Number(value))&&Number(value)>=0.1&&Number(value)<=5;}
+function setStatus(title,detail,kind="neutral"){const box=$("data-notice");box.dataset.kind=kind;$("data-status-title").textContent=title;$("data-status-detail").textContent=detail;}
+function updateRiskBudget(){const capital=Number($("capital").value),risk=Number($("risk").value);$("risk-budget").innerHTML=validCapital(capital)&&validRiskPercent(risk)?money(capital*risk/100)+' <small>ر.س</small>':"—";}
 function renderMarket(){
-  const d=marketCache?.data;
-  if(!d) return;
-  $("tasi-value").textContent=money(d.index_value);
-  $("tasi-change").textContent=(Number(d.index_change)>=0?"+":"")+money(d.index_change)+" ("+(Number(d.index_change_percent)>=0?"+":"")+money(d.index_change_percent)+"%)";
-  $("market-mood").textContent=d.market_mood==="Bullish"?"إيجابي":d.market_mood==="Bearish"?"سلبي":d.market_mood||"غير محدد";
-  $("market-breadth").textContent=`مرتفع ${d.advancing ?? "—"} · منخفض ${d.declining ?? "—"} · ثابت ${d.unchanged ?? "—"}`;
-  $("tasi-time").textContent="وقت بيانات المؤشر: "+(d.timestamp||"غير متاح");
+ const d=market?.data;if(!d)return;
+ $("tasi-value").textContent=money(d.index_value,2);
+ $("tasi-change-absolute").textContent=signed(d.index_change);
+ $("tasi-change-percent").textContent=Number.isFinite(Number(d.index_change_percent))?signed(d.index_change_percent)+"%":"—";
+ $("tasi-change-percent").parentElement.classList.toggle("negative",Number(d.index_change_percent)<0);
+ $("tasi-state").textContent=d.is_delayed===true?"بيانات متأخرة":d.is_delayed===false?"قراءة المزود":"حالة التوقيت غير مؤكدة";
+ const mood=d.market_mood;
+ $("market-mood").textContent=mood==="Bullish"?"إيجابي":mood==="Bearish"?"سلبي":mood==="Neutral"?"محايد":mood||"غير محدد";
+ $("market-mood-detail").textContent=mood?"تصنيف وارد من مزود البيانات، وليس توقعاً للسوق.":"لا توجد قراءة موثقة لاتجاه السوق.";
+ $("advancing").textContent=d.advancing??"—";$("declining").textContent=d.declining??"—";$("unchanged").textContent=d.unchanged??"—";
+ $("tasi-time").textContent="توقيت المؤشر: "+(d.timestamp||"غير متاح");
 }
-function render(){
-  const body=$("watch-list"); body.replaceChildren();
-  if(!symbols.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=5;td.className="empty";td.textContent="أضف رمز سهم لمتابعته.";tr.append(td);body.append(tr);return;}
-  symbols.forEach(symbol=>{
-    const tr=document.createElement("tr"),q=quoteCache[symbol]?.data;
-    const values=[symbol,q?money(q.price):"—",q?(Number(q.change)>=0?"+":"")+money(q.change)+" ("+(Number(q.change_percent)>=0?"+":"")+money(q.change_percent)+"%)":"—",q?((q.is_delayed?"متأخرة":"حسب المزود")+(q.updated_at?" · "+new Date(q.updated_at).toLocaleString("ar-SA",{dateStyle:"short",timeStyle:"short"}):" · وقت التحديث غير متاح")):"بانتظار البيانات"];
-    values.forEach((value,i)=>{const td=document.createElement("td");td.textContent=value;if(i===2&&q)td.dir="ltr";tr.append(td);});
-    const td=document.createElement("td"),btn=document.createElement("button");btn.className="remove";btn.type="button";btn.textContent="حذف";
-    btn.addEventListener("click",()=>{symbols=symbols.filter(x=>x!==symbol);delete quoteCache[symbol];persist();render();});td.append(btn);tr.append(td);body.append(tr);
-  });
+function quoteFreshness(q){if(!q)return "لم تصل قراءة";if(q.is_delayed===true)return "متأخرة — لا توصية";if(!q.updated_at)return "توقيت المصدر غير متاح";const date=new Date(q.updated_at);if(Number.isNaN(date.getTime()))return "توقيت غير صالح";return "وقت المصدر: "+date.toLocaleString("ar-SA",{dateStyle:"short",timeStyle:"short"});}
+function renderWatchlist(){
+ const body=$("watch-list");body.replaceChildren();
+ if(!symbols.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=6;td.className="empty-row";td.textContent="قائمة المراقبة فارغة. أضف رمز سهم للبدء.";tr.append(td);body.append(tr);return;}
+ for(const symbol of symbols){
+  const q=quotes[symbol]?.data;const tr=document.createElement("tr");
+  const name=document.createElement("td"),open=document.createElement("button");open.type="button";open.className="symbol-button";open.textContent=symbol;open.addEventListener("click",()=>showStock(symbol));name.append(open);tr.append(name);
+  const price=document.createElement("td");price.textContent=q?money(q.price):"—";tr.append(price);
+  const change=document.createElement("td");change.textContent=q?signed(q.change)+" ("+signed(q.change_percent)+"%)":"—";change.dir="ltr";tr.append(change);
+  const freshness=document.createElement("td");freshness.textContent=quoteFreshness(q);tr.append(freshness);
+  const detail=document.createElement("td"),detailBtn=document.createElement("button");detailBtn.type="button";detailBtn.className="row-action";detailBtn.textContent="عرض";detailBtn.addEventListener("click",()=>showStock(symbol));detail.append(detailBtn);tr.append(detail);
+  const remove=document.createElement("td"),removeBtn=document.createElement("button");removeBtn.type="button";removeBtn.className="row-action remove";removeBtn.textContent="حذف";removeBtn.addEventListener("click",()=>{symbols=symbols.filter(s=>s!==symbol);delete quotes[symbol];persistWatch();renderWatchlist();if(selectedSymbol===symbol)clearStockDetail();});remove.append(removeBtn);tr.append(remove);body.append(tr);
+ }
 }
-async function getJSON(path){
-  const response=await fetch(API_BASE+path,{headers:{Accept:"application/json"},cache:"no-store"});
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok) throw new Error(data.message||data.error||("HTTP "+response.status));
-  return data;
+function showStock(symbol){
+ selectedSymbol=symbol;const q=quotes[symbol]?.data;
+ $("stock-detail").scrollIntoView({behavior:"smooth",block:"nearest"});
+ $("stock-detail-content").hidden=false;document.querySelector(".detail-placeholder").hidden=true;
+ $("detail-symbol").textContent=symbol;$("detail-price").textContent=q?money(q.price)+" ر.س":"غير متاح";
+ $("detail-change").textContent=q?signed(q.change)+" ("+signed(q.change_percent)+"%)":"غير متاح";
+ $("detail-time").textContent=q?.updated_at?new Date(q.updated_at).toLocaleString("ar-SA"):"غير متاح";
+ $("detail-state").textContent=q?(q.is_delayed===true?"بيانات متأخرة":"قراءة مزود — تحقق من التوقيت"):"لا توجد قراءة";
+ $("detail-source").textContent="المصدر: "+(quotes[symbol]?.provider||"SAHMK")+" · وقت استلام الخادم: "+(quotes[symbol]?.retrievedAt||"غير متاح");
 }
+function clearStockDetail(){selectedSymbol=null;$("stock-detail-content").hidden=true;document.querySelector(".detail-placeholder").hidden=false;}
+async function getJSON(path){const response=await fetch(API_BASE+path,{headers:{Accept:"application/json"},cache:"no-store"});const body=await response.json().catch(()=>({}));if(!response.ok)throw new Error(body.message||body.error||("HTTP "+response.status));return body;}
 async function refreshData(){
-  const btn=$("refresh-data");
-  btn.disabled=true;btn.textContent="جارٍ التحديث…";
-  setStatus("جارٍ جلب البيانات","يتم الاتصال بخادم الوكيل ومزود SAHMK.","neutral");
-  try {
-    const results=await Promise.allSettled([
-      getJSON("/api/market/summary"),
-      ...symbols.map(symbol=>getJSON("/api/quote/"+encodeURIComponent(symbol)))
-    ]);
-    const marketResult=results[0];
-    if(marketResult.status==="fulfilled"){marketCache=marketResult.value;renderMarket();}
-    let goodQuotes=0, delayed=Boolean(marketCache?.data?.is_delayed);
-    symbols.forEach((symbol,i)=>{
-      const result=results[i+1];
-      if(result?.status==="fulfilled"){quoteCache[symbol]=result.value;goodQuotes++;delayed=delayed||Boolean(result.value.data?.is_delayed);}
-      else {delete quoteCache[symbol];}
-    });
-    render();
-    const now=new Date().toLocaleString("ar-SA",{dateStyle:"medium",timeStyle:"medium"});
-    $("last-retrieved").textContent="آخر محاولة جلب: "+now;
-    const failures=results.filter(r=>r.status==="rejected").length;
-    const marketError=marketResult.status==="rejected"?marketResult.reason?.message:"";
-    const quoteErrors=results.slice(1).filter(r=>r.status==="rejected").map(r=>r.reason?.message).filter(Boolean);
-    if(marketResult.status==="fulfilled"&&goodQuotes===symbols.length){
-      setStatus(delayed?"الاتصال ناجح — البيانات متأخرة":"الاتصال ناجح — تحقق من توقيت كل سعر",delayed?"وصلت البيانات من SAHMK، لكن المزود يعلّم بعض/كل القراءات بأنها متأخرة. لا توجد توصيات دخول.":"وصلت البيانات. راجع وقت تحديث المزود لكل سهم قبل اتخاذ أي قرار.","warning");
-    }else{
-      const detail=[marketError, ...quoteErrors].filter(Boolean).join(" | ");
-      setStatus("تعذر اكتمال جلب البيانات",`نجح جلب ${goodQuotes} من ${symbols.length} أسهم. ${failures} طلبات تعذرت. ${detail || "تحقق من اتصال الإنترنت وإعداد CORS في الخادم."} لا توجد توصيات دخول.`,"error");
-    }
-  } catch(error) {
-    setStatus("حدث خطأ في الواجهة",error?.message||"خطأ غير معروف أثناء تحديث البيانات.","error");
-  } finally {
-    btn.disabled=false;btn.textContent="تحديث البيانات";
-  }
+ const button=$("refresh-data");button.disabled=true;button.textContent="جارٍ التحديث…";setStatus("جارٍ جلب البيانات","يتم الاتصال بخادم الوكيل ومزود SAHMK.","neutral");
+ const requestedSymbols=[...symbols];const results=await Promise.allSettled([getJSON("/api/market/summary"),...requestedSymbols.map(s=>getJSON("/api/quote/"+encodeURIComponent(s)))]);
+ const marketResult=results[0];if(marketResult.status==="fulfilled"){market=marketResult.value;renderMarket();}
+ let good=0,delayed=market?.data?.is_delayed===true,missingTimestamp=!market?.data?.timestamp;
+ requestedSymbols.forEach((symbol,index)=>{const result=results[index+1];if(result.status==="fulfilled"){quotes[symbol]=result.value;good++;if(result.value.data?.is_delayed===true)delayed=true;if(!result.value.data?.updated_at)missingTimestamp=true;}else delete quotes[symbol];});
+ renderWatchlist();if(selectedSymbol)showStock(selectedSymbol);
+ const failed=results.filter(r=>r.status==="rejected").length;const now=new Date().toLocaleString("ar-SA",{dateStyle:"medium",timeStyle:"medium"});
+ $("last-retrieved").textContent="آخر محاولة جلب: "+now;$("system-time").textContent=now;
+ $("provider-health").textContent=marketResult.status==="fulfilled"?"استجابة الخادم متاحة":"تعذر جلب ملخص السوق";
+ $("quality-health").textContent=delayed?"قراءة متأخرة — محجوبة":missingTimestamp?"توقيت غير مكتمل":"يلزم تحقق إضافي قبل التوصية";
+ if(marketResult.status==="fulfilled"&&good===requestedSymbols.length&&!delayed&&!missingTimestamp){setStatus("وصلت القراءات — التوصيات ما زالت محجوبة","تم استلام البيانات، لكن لا توجد حالياً طبقة تحليل فني مكتملة ومختبرة لإصدار فرص دخول. راجع توقيت كل سهم قبل استخدام السعر.","success");}
+ else{const errors=results.filter(r=>r.status==="rejected").map(r=>r.reason?.message).filter(Boolean).join(" | ");setStatus(delayed?"البيانات متأخرة":"البيانات غير مكتملة","تم استلام "+good+" من "+requestedSymbols.length+" قراءات أسهم. الطلبات المتعثرة: "+failed+". "+errors+" لا توجد فرص دخول أو توصيات في هذه الحالة.","warning");}
+ button.disabled=false;button.textContent="↻ تحديث البيانات";
 }
 $("watch-form").addEventListener("submit",event=>{
-  event.preventDefault();const input=$("symbol"),symbol=input.value.trim();
-  if(!/^\d{4,5}$/.test(symbol)){input.setCustomValidity("أدخل رمز تداول من 4 أو 5 أرقام.");input.reportValidity();return;}
-  input.setCustomValidity("");if(!symbols.includes(symbol)){symbols.push(symbol);persist();render();refreshData();}input.value="";
+ event.preventDefault();const input=$("symbol"),symbol=input.value.trim();
+ if(!/^\d{4,5}$/.test(symbol)){input.setCustomValidity("أدخل رمز تداول من 4 أو 5 أرقام.");input.reportValidity();return;}
+ input.setCustomValidity("");if(symbols.includes(symbol)){input.value="";return;}
+ if(symbols.length>=30){input.setCustomValidity("الحد الأقصى 30 سهماً في قائمة المراقبة.");input.reportValidity();return;}
+ symbols.push(symbol);persistWatch();renderWatchlist();input.value="";refreshData();
 });
-$("symbol").addEventListener("input",()=> $("symbol").setCustomValidity(""));
+$("symbol").addEventListener("input",()=>$("symbol").setCustomValidity(""));
 $("refresh-data").addEventListener("click",refreshData);
-$("calculate").addEventListener("click",()=>{
-  const capital=Number($("capital").value),risk=Number($("risk").value),entry=Number($("entry").value),stop=Number($("stop").value),out=$("result");
-  if(![capital,risk,entry,stop].every(Number.isFinite)||capital<=0||risk<=0||risk>5||entry<=0||stop<=0||stop>=entry){out.textContent="تحقق من القيم: وقف الخسارة يجب أن يكون أقل من الدخول، والمخاطرة بين 0.1% و5%.";return;}
-  const riskCash=capital*risk/100,perShare=entry-stop,qty=Math.floor(riskCash/perShare),value=qty*entry;
-  out.textContent=qty>0?`الكمية النظرية: ${qty.toLocaleString("ar-SA")} سهم. قيمة المركز: ${value.toLocaleString("ar-SA",{maximumFractionDigits:2})} ريال. الخسارة الحسابية عند الوقف: ${(qty*perShare).toLocaleString("ar-SA",{maximumFractionDigits:2})} ريال. لا تشمل العمولات أو الانزلاق، وتأكد من كفاية رأس المال.`:"المخاطرة المحددة لا تكفي لشراء سهم واحد.";
+$("capital").addEventListener("input",updateRiskBudget);$("risk").addEventListener("input",updateRiskBudget);
+$("save-risk").addEventListener("click",()=>{
+ const capital=Number($("capital").value),risk=Number($("risk").value);
+ if(!validCapital(capital)||!validRiskPercent(risk)){$("risk-save-status").textContent="أدخل رأس مال موجباً ونسبة مخاطرة بين 0.1% و5%.";return;}
+ try{localStorage.setItem(RISK_KEY,JSON.stringify({capital,risk}));$("risk-save-status").textContent="تم حفظ إعدادات المخاطر على هذا الجهاز فقط.";}catch{$("risk-save-status").textContent="تعذر الحفظ في هذا الجهاز.";}
+ updateRiskBudget();
 });
-if("serviceWorker" in navigator && location.protocol.startsWith("http")) addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}));
-render();
-refreshData();
-
-
-// Read-only registry display. Imported skill scripts are never executed in the browser.
+document.querySelectorAll(".nav-link").forEach(link=>link.addEventListener("click",()=>{document.querySelectorAll(".nav-link").forEach(item=>item.classList.remove("active"));link.classList.add("active");}));
 async function loadSkills(){
-  const host=$("skills-list"); if(!host)return;
-  try{
-    const response=await fetch(`${API_BASE}/api/skills`,{cache:"no-store"});
-    if(!response.ok)throw new Error(`HTTP ${response.status}`);
-    const data=await response.json(); host.replaceChildren();
-    for(const skill of data.skills||[]){
-      const item=document.createElement("article");item.className="skill-item";
-      const title=document.createElement("strong");title.textContent=skill.nameAr||skill.id;
-      const id=document.createElement("small");id.textContent=skill.id;
-      const purpose=document.createElement("p");purpose.textContent=skill.purpose||"";
-      const state=document.createElement("span");state.className="skill-state";state.textContent="غير مفعّلة — بانتظار التكييف";
-      const note=document.createElement("p");note.className="muted";note.textContent=skill.notes||"";
-      item.append(title,id,purpose,state,note);host.append(item);
-    }
-  }catch(error){host.textContent="تعذر تحميل سجل المهارات: "+error.message;}
+ const host=$("skills-list");if(!host)return;
+ try{const response=await fetch(API_BASE+"/api/skills",{cache:"no-store"});if(!response.ok)throw new Error("HTTP "+response.status);const data=await response.json();host.replaceChildren();
+  for(const skill of data.skills||[]){const item=document.createElement("article");item.className="skill-item";const title=document.createElement("strong");title.textContent=skill.nameAr||skill.id;const id=document.createElement("small");id.textContent=skill.id;const purpose=document.createElement("p");purpose.textContent=skill.purpose||"";const state=document.createElement("span");state.className="skill-state";state.textContent="غير مفعّلة — بانتظار التكييف";const note=document.createElement("p");note.className="muted";note.textContent=skill.notes||"";item.append(title,id,purpose,state,note);host.append(item);}
+ }catch(error){host.textContent="تعذر تحميل سجل المهارات: "+error.message;}
 }
-loadSkills();
+updateRiskBudget();renderWatchlist();refreshData();loadSkills();
+if("serviceWorker" in navigator&&location.protocol.startsWith("http"))addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}));
