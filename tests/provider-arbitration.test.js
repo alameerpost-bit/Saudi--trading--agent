@@ -19,6 +19,13 @@ test('source arbitration prefers fresh verified Sahm data', () => {
   assert.equal(result.selected, result.checks.SAHMK.eligible ? result.selected : null);
 });
 
+test('verifyMarketSource rejects a raw Argaam Sandbox candidate without normalization', () => {
+  const raw = candidate('ARGAAM_SANDBOX');
+  const result = verifyMarketSource(raw, { symbol: '2222', nowMs });
+  assert.equal(result.eligible, false);
+  assert.ok(result.reasons.includes('argaam_sandbox_not_authoritative_for_live_recommendations'));
+});
+
 test('Argaam Sandbox is never selected for live opportunity recommendations', () => {
   const result = selectMarketSource({ sahm: null, argaam: candidate('ARGAAM_SANDBOX'), symbol: '2222', nowMs });
   assert.equal(result.provider, null);
