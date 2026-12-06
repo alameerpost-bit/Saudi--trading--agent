@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createFixedWindowRateLimiter, normalizeSahmkBaseUrl, safeProviderMessage } from '../src/saudi/http-security.js';
+import { createDailyQuotaGuard } from '../src/saudi/provider-quota.js';
 
 test('Sahm base URL accepts only official HTTPS hosts and API path', () => {
   assert.equal(normalizeSahmkBaseUrl('https://api.sahmk.sa/api/v1/'), 'https://api.sahmk.sa/api/v1');
@@ -39,4 +40,39 @@ test('fixed-window limiter blocks requests above the configured threshold', () =
   assert.equal(second.statusCode, 429);
   assert.equal(second.payload.error, 'rate_limit_exceeded');
   assert.equal(second.headers['Retry-After'] > 0, true);
+});
+
+
+test('Sahm daily quota exhaustion blocks requests until the next Riyadh day', () => {
+  let now = Date.parse('2026-12-06T08:00:00.000Z'); // 11:00 Riyadh
+  const guard = createDailyQuotaGuard({ clock: () => now });
+  const blocked = guard.recordResponse({
+    status: 403,
+    body: { message: 'Daily API request limit exceeded' }
+  });
+  assert.equal(blocked.blocked, true);
+  assert.equal(blocked.reason, 'daily_quota_exhausted');
+  assert.equal(blocked.retryAt, '2026-12-06T21:00:00.000Z');
+  assert.equal(guard.getStatus().blocked, true);
+  now = Date.parse('2026-12-06T20:59:59.000Z');
+  assert.equal(guard.getStatus().blocked, true);
+  now = Date.parse('2026-12-06T21:00:00.000Z');
+  assert.equal(guard.getStatus().blocked, false);
+});
+
+test('Sahm generic HTTP 429 honors Retry-After without classifying it as daily quota', () => {
+  let now = Date.parse('2026-12-06T08:00:00.000Z');
+  const guard = createDailyQuotaGuard({ clock: () => now });
+  const status = guard.recordResponse({ status: 429, body: 'Too many requests', retryAfter: '120' });
+  assert.equal(status.blocked, true);
+  assert.equal(status.reason, 'provider_rate_limited');
+  assert.equal(status.retryAt, '2026-12-06T08:02:00.000Z');
+  now += 120001;
+  assert.equal(guard.getStatus().blocked, false);
+});
+
+test('Sahm plan restriction is not mistaken for daily quota exhaustion', () => {
+  const guard = createDailyQuotaGuard({ clock: () => Date.parse('2026-12-06T08:00:00.000Z') });
+  const status = guard.recordResponse({ status: 403, body: 'Historical data is not included in your plan.' });
+  assert.equal(status.blocked, false);
 });
