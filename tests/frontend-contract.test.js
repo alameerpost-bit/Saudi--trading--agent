@@ -138,3 +138,16 @@ test('risk setup is a required first-entry modal with a topbar edit shortcut', (
   assert.match(frontend, /open-risk-settings/);
   assert.match(frontend, /closeRiskModal/);
 });
+
+test('opportunity analysis is connected to saved preferences and the read-only API', () => {
+  assert.match(html, /id="opportunity-symbol"/);
+  assert.match(html, /id="run-opportunity-analysis"/);
+  assert.match(html, /id="opportunity-analysis-status"/);
+  assert.match(html, /id="opportunity-result"/);
+  assert.match(frontend, /API_BASE\+"\/api\/opportunities\/analyze"/);
+  assert.match(frontend, /preferences:readRecommendationPreferences\(\)/);
+  assert.match(frontend, /riskSettings:\{capitalSar:/);
+  assert.match(backend, /app\.post\('\/api\/opportunities\/analyze'/);
+  assert.match(backend, /tradingEnabled: false/);
+  assert.doesNotMatch(frontend, /\/api\/(orders|trade|broker)/i);
+});
