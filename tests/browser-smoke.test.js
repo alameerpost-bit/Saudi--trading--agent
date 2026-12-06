@@ -57,17 +57,21 @@ test('dashboard v2 loads all agreed sections and shows 11 disabled skills',async
  await page.close();
 });
 
-test('watchlist add/remove, stock details and capital risk settings work',async()=>{
+test('watchlist add/remove, stock details and topbar risk settings work',async()=>{
  const page=await browser.newPage();await mockProvider(page);
- await page.goto(origin);await page.locator('#watch-list tr').first().waitFor();
+ await page.goto(origin);
+ await page.locator('#risk-modal').waitFor({state:'visible'});
+ await page.locator('#save-risk').click();
+ await page.locator('#watch-list tr').first().waitFor();
  await page.locator('#symbol').fill('1120');await page.locator('#watch-form button').click();
  await page.locator('#watch-list').getByText('1120').waitFor();
  await page.locator('#watch-list tr').filter({hasText:'1120'}).getByRole('button',{name:'عرض'}).click();
  assert.equal((await page.locator('#detail-symbol').innerText()).trim(),'1120');
+ await page.locator('#open-risk-settings').click();
  await page.locator('#capital').fill('5000');await page.locator('#risk').fill('1.5');
- assert.match(await page.locator('#risk-budget').innerText(),/75\.00/);
+ assert.match(await page.locator('#risk-budget').innerText(),/75\\.00/);
  await page.locator('#save-risk').click();
- assert.match(await page.locator('#risk-save-status').innerText(),/تم حفظ/);
+ assert.equal(await page.locator('#risk-modal').isVisible(),false);
  await page.locator('#watch-list tr').filter({hasText:'1120'}).getByRole('button',{name:'حذف'}).click();
  assert.equal(await page.locator('#watch-list').getByText('1120').count(),0);
  await page.close();
