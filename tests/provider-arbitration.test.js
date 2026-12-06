@@ -19,9 +19,11 @@ test('source arbitration prefers fresh verified Sahm data', () => {
   assert.equal(result.selected, result.checks.SAHMK.eligible ? result.selected : null);
 });
 
-test('Argaam is eligible as fallback only when identity, market and both timestamps verify', () => {
+test('Argaam Sandbox is never selected for live opportunity recommendations', () => {
   const result = selectMarketSource({ sahm: null, argaam: candidate('ARGAAM_SANDBOX'), symbol: '2222', nowMs });
-  assert.equal(result.provider, 'ARGAAM_SANDBOX');
+  assert.equal(result.provider, null);
+  assert.equal(result.selected, null);
+  assert.ok(result.checks.ARGAAM_SANDBOX.reasons.includes('argaam_sandbox_not_authoritative_for_live_recommendations'));
 });
 
 test('stale Argaam sandbox quote and TASI context are rejected', () => {
