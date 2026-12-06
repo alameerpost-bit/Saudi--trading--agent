@@ -1,131 +1,254 @@
+import { analyzeTechnicalOpportunity } from './opportunity-engine.js';
 import { assessOhlcvQuality, calculateSaudiPositionSize } from './safety.js';
 
-const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
-function movingAverage(values, end, period) {
-  if (end + 1 < period) return null;
-  return mean(values.slice(end - period + 1, end + 1));
-}
-function trueRange(candle, previous) {
-  return Math.max(candle.high - candle.low, Math.abs(candle.high - previous.close), Math.abs(candle.low - previous.close));
-}
-function averageTrueRange(candles, end, period = 14) {
-  if (end < period) return null;
-  const values = [];
-  for (let i = end - period + 1; i <= end; i++) values.push(trueRange(candles[i], candles[i - 1]));
-  return mean(values);
+const finite = value => typeof value === 'number' && Number.isFinite(value);
+const round = value => Number(value.toFixed(2));
+const transactionRate = (commissionPercent, slippageBps) =>
+  commissionPercent / 100 + slippageBps / 10000;
+
+function timestampKey(candle) {
+  const value = Date.parse(candle?.timestamp || candle?.time || '');
+  return Number.isFinite(value) ? value : null;
 }
 
-/**
- * Conservative long-only SMA trend backtest. Signals use completed bars and
- * entries occur on the following bar open. If stop and target are both touched
- * within one candle, stop is assumed first (worst-case intrabar ordering).
- */
-export function backtestSaudiTrendStrategy(input = {}) {
-  const { symbol, candles, benchmarkCandles, capitalSar, riskPercent, commissionPercent, slippageBps } = input;
-  if (typeof symbol !== 'string' || !/^\d{4,5}$/.test(symbol)) throw new TypeError('A Tadawul symbol is required.');
-  if (!Array.isArray(candles) || candles.length < 60 || !assessOhlcvQuality(candles).eligible) {
-    throw new TypeError('At least 60 valid chronological OHLCV candles are required.');
+function validateSeries(candles, benchmarkCandles) {
+  if (!Array.isArray(candles) || candles.length < 52 || !assessOhlcvQuality(candles).eligible) {
+    throw new TypeError('At least 52 valid chronological stock OHLCV candles are required.');
   }
   if (!Array.isArray(benchmarkCandles) || benchmarkCandles.length !== candles.length ||
       !assessOhlcvQuality(benchmarkCandles).eligible) {
     throw new TypeError('Matching, valid TASI benchmark candles are required.');
   }
+  for (let i = 0; i < candles.length; i++) {
+    if (timestampKey(candles[i]) !== timestampKey(benchmarkCandles[i])) {
+      throw new TypeError('Stock and TASI candles must have exactly aligned timestamps.');
+    }
+  }
+}
+
+/**
+ * Replay the production swing opportunity engine against completed historical
+ * daily bars. A signal is evaluated after bar close; execution is simulated at
+ * the following session open. Historical replay timestamps are deliberately
+ * used as the decision clock so live-data freshness checks remain deterministic.
+ *
+ * This is a long-only advisory simulation. It never places orders.
+ */
+export function backtestSaudiTrendStrategy(input = {}) {
+  const {
+    symbol, candles, benchmarkCandles, capitalSar, riskPercent,
+    commissionPercent, slippageBps,
+    preferences = { style: 'swing', risk: 'balanced', minimumRiskReward: '2', liquidity: 'auto' }
+  } = input;
+
+  if (typeof symbol !== 'string' || !/^\d{4,5}$/.test(symbol)) {
+    throw new TypeError('A Tadawul symbol is required.');
+  }
+  validateSeries(candles, benchmarkCandles);
   if (![capitalSar, riskPercent, commissionPercent, slippageBps].every(Number.isFinite) ||
-      capitalSar <= 0 || riskPercent <= 0 || riskPercent > 5 ||
+      capitalSar <= 0 || riskPercent < 0.1 || riskPercent > 5 ||
       commissionPercent < 0 || slippageBps < 0) {
     throw new RangeError('Explicit capital, risk, commission and slippage assumptions are required.');
+  }
+  if (preferences?.style !== 'swing') {
+    throw new TypeError('Historical daily backtesting currently supports the swing recommendation style only.');
   }
 
   const trades = [];
   let position = null;
   let equity = capitalSar;
-  let peak = capitalSar;
-  let maxDrawdownPercent = 0;
+  let grossPnlSar = 0;
   let totalCostsSar = 0;
-  const closes = candles.map(candle => candle.close);
+  let peakEquity = capitalSar;
+  let maxDrawdownPercent = 0;
+  let eligibleSignals = 0;
 
-  for (let i = 50; i < candles.length - 1; i++) {
+  const closePosition = (positionToClose, nominalExit, exitDate, exitReason) => {
+    const slipRate = slippageBps / 10000;
+    const executedExit = nominalExit * (1 - slipRate);
+    const exitCommission = positionToClose.shares * executedExit * commissionPercent / 100;
+    const exitSlippage = positionToClose.shares * (nominalExit - executedExit);
+    const grossPnl = positionToClose.shares * (nominalExit - positionToClose.nominalEntry);
+    const costs = positionToClose.entryCosts + exitCommission + exitSlippage;
+    const netPnl = grossPnl - costs;
+    equity += netPnl;
+    grossPnlSar += grossPnl;
+    totalCostsSar += exitCommission + exitSlippage;
+    trades.push({
+      entryDate: positionToClose.entryDate,
+      exitDate,
+      entry: round(positionToClose.nominalEntry),
+      executedEntry: round(positionToClose.executedEntry),
+      exit: round(nominalExit),
+      executedExit: round(executedExit),
+      stop: round(positionToClose.stop),
+      target: round(positionToClose.target),
+      shares: positionToClose.shares,
+      grossPnlSar: round(grossPnl),
+      transactionCostsSar: round(costs),
+      pnlSar: round(netPnl),
+      exitReason
+    });
+  };
+
+  // The first possible decision uses 50 completed daily candles. Index i is
+  // the execution session; its preceding candle (i - 1) generates the signal.
+  for (let i = 50; i < candles.length; i++) {
     const candle = candles[i];
+
     if (position) {
       const stopHit = candle.low <= position.stop;
       const targetHit = candle.high >= position.target;
       if (stopHit || targetHit) {
-        const exitPrice = stopHit ? position.stop : position.target;
-        const exitGross = position.shares * exitPrice;
-        const exitCosts = exitGross * (commissionPercent / 100 + slippageBps / 10000);
-        const pnl = position.shares * (exitPrice - position.entry) - position.entryCosts - exitCosts;
-        equity += pnl;
-        totalCostsSar += exitCosts;
-        trades.push({
-          entryDate: position.entryDate, exitDate: candle.timestamp,
-          entry: position.entry, exit: exitPrice, stop: position.stop, target: position.target,
-          shares: position.shares, pnlSar: Number(pnl.toFixed(2)),
-          exitReason: stopHit ? 'stop_loss' : 'target'
-        });
+        // Conservative intraday ordering if both barriers occur in one bar.
+        closePosition(position, stopHit ? position.stop : position.target,
+          candle.timestamp, stopHit ? 'stop_loss' : 'target');
         position = null;
+        continue;
+      }
+    } else {
+      const signalIndex = i - 1;
+      const signalCandle = candles[signalIndex];
+      const previousBenchmark = benchmarkCandles[signalIndex - 1];
+      const signalBenchmark = benchmarkCandles[signalIndex];
+      const marketChangePercent = previousBenchmark
+        ? (signalBenchmark.close / previousBenchmark.close - 1) * 100
+        : null;
+
+      if (finite(marketChangePercent)) {
+        const decisionTime = timestampKey(signalCandle);
+        const replay = analyzeTechnicalOpportunity({
+          symbol,
+          quote: {
+            provider: 'HISTORICAL_REPLAY',
+            price: signalCandle.close,
+            isDelayed: false,
+            sourceTimestamp: signalCandle.timestamp,
+            retrievedAt: signalCandle.timestamp
+          },
+          market: {
+            provider: 'HISTORICAL_TASI_REPLAY',
+            isDelayed: false,
+            changePercent: marketChangePercent,
+            timestamp: signalCandle.timestamp
+          },
+          candles: candles.slice(0, signalIndex + 1),
+          preferences,
+          riskSettings: { capitalSar: equity, riskPercent }
+        }, { nowMs: decisionTime });
+
+        if (replay.eligible && replay.recommendation) {
+          eligibleSignals++;
+          const recommendation = replay.recommendation;
+          const signalEntry = signalCandle.close;
+          const riskDistance = signalEntry - recommendation.stopLoss;
+          const nominalEntry = candle.open;
+          if (riskDistance > 0 && nominalEntry > 0) {
+            // Preserve the engine's ATR/support-derived risk distance across
+            // the overnight gap; do not pretend the close was executable.
+            const stop = nominalEntry - riskDistance;
+            const target = nominalEntry + riskDistance * recommendation.riskReward;
+            const sizing = calculateSaudiPositionSize({
+              capitalSar: equity,
+              riskPercent,
+              entryPrice: nominalEntry,
+              stopPrice: stop,
+              commissionPercent,
+              slippageBps
+            });
+
+            if (sizing.shares > 0) {
+              const executedEntry = nominalEntry * (1 + slippageBps / 10000);
+              const entryCommission = sizing.shares * executedEntry * commissionPercent / 100;
+              const entrySlippage = sizing.shares * (executedEntry - nominalEntry);
+              const entryCosts = entryCommission + entrySlippage;
+              totalCostsSar += entryCosts;
+              position = {
+                nominalEntry,
+                executedEntry,
+                stop,
+                target,
+                shares: sizing.shares,
+                entryDate: candle.timestamp,
+                entryCosts
+              };
+
+              // Entry-day stop/target touches are included; stop wins ties.
+              const stopHit = candle.low <= stop;
+              const targetHit = candle.high >= target;
+              if (stopHit || targetHit) {
+                closePosition(position, stopHit ? stop : target, candle.timestamp,
+                  stopHit ? 'stop_loss' : 'target');
+                position = null;
+                continue;
+              }
+            }
+          }
+        }
       }
     }
-    if (!position) {
-      const fastNow = movingAverage(closes, i, 20), slowNow = movingAverage(closes, i, 50);
-      const fastPrevious = movingAverage(closes, i - 1, 20), slowPrevious = movingAverage(closes, i - 1, 50);
-      if (fastNow > slowNow && fastPrevious <= slowPrevious && closes[i] > fastNow) {
-        const next = candles[i + 1];
-        const entry = next.open;
-        const atr = averageTrueRange(candles, i);
-        if (!Number.isFinite(atr) || atr <= 0) continue;
-        const stop = entry - atr * 1.5;
-        const sizing = calculateSaudiPositionSize({
-          capitalSar: equity, riskPercent, entryPrice: entry, stopPrice: stop,
-          commissionPercent, slippageBps
-        });
-        if (sizing.shares < 1) continue;
-        position = {
-          entry, stop, target: entry + (entry - stop) * 2,
-          shares: sizing.shares, entryDate: next.timestamp,
-          entryCosts: sizing.entryFeesAndSlippageSar
-        };
-        totalCostsSar += sizing.entryFeesAndSlippageSar;
-      }
-    }
-    const markToMarketEquity = position
-      ? equity + position.shares * (candle.close - position.entry) - position.entryCosts -
-        position.shares * candle.close * (commissionPercent / 100 + slippageBps / 10000)
+
+    const markToMarket = position
+      ? equity + position.shares * (candle.close - position.nominalEntry) -
+        position.entryCosts -
+        position.shares * candle.close * transactionRate(commissionPercent, slippageBps)
       : equity;
-    peak = Math.max(peak, markToMarketEquity);
-    maxDrawdownPercent = Math.max(maxDrawdownPercent, (peak - markToMarketEquity) / peak * 100);
+    peakEquity = Math.max(peakEquity, markToMarket);
+    if (peakEquity > 0) {
+      maxDrawdownPercent = Math.max(maxDrawdownPercent,
+        (peakEquity - markToMarket) / peakEquity * 100);
+    }
   }
 
   if (position) {
-    const last = candles.at(-1), exitGross = position.shares * last.close;
-    const exitCosts = exitGross * (commissionPercent / 100 + slippageBps / 10000);
-    const pnl = position.shares * (last.close - position.entry) - position.entryCosts - exitCosts;
-    equity += pnl; totalCostsSar += exitCosts;
-    trades.push({
-      entryDate: position.entryDate, exitDate: last.timestamp,
-      entry: position.entry, exit: last.close, stop: position.stop, target: position.target,
-      shares: position.shares, pnlSar: Number(pnl.toFixed(2)), exitReason: 'end_of_test'
-    });
+    const last = candles.at(-1);
+    closePosition(position, last.close, last.timestamp, 'end_of_test');
   }
 
-  const first = benchmarkCandles[0].close, last = benchmarkCandles.at(-1).close;
-  const costRate = commissionPercent / 100 + slippageBps / 10000;
-  const benchmarkReturnPercent = ((last * (1 - costRate) / (first * (1 + costRate))) - 1) * 100;
-  const strategyReturnPercent = (equity / capitalSar - 1) * 100;
-  const wins = trades.filter(trade => trade.pnlSar > 0).length;
+  const benchmarkReturnPercent =
+    (benchmarkCandles.at(-1).close / benchmarkCandles[0].close - 1) * 100;
+  const netReturnPercent = (equity / capitalSar - 1) * 100;
+  const grossReturnPercent = ((capitalSar + grossPnlSar) / capitalSar - 1) * 100;
+  const wins = trades.filter(trade => trade.pnlSar > 0);
+  const losses = trades.filter(trade => trade.pnlSar < 0);
+  const grossProfit = wins.reduce((sum, trade) => sum + trade.pnlSar, 0);
+  const grossLoss = Math.abs(losses.reduce((sum, trade) => sum + trade.pnlSar, 0));
+  const summary = {
+    trades: trades.length,
+    eligibleSignals,
+    wins: wins.length,
+    losses: losses.length,
+    winRatePercent: trades.length ? round(wins.length / trades.length * 100) : null,
+    grossStrategyReturnPercent: round(grossReturnPercent),
+    netStrategyReturnPercent: round(netReturnPercent),
+    benchmarkReturnPercent: round(benchmarkReturnPercent),
+    alphaVsTasiPercentagePoints: round(netReturnPercent - benchmarkReturnPercent),
+    maxDrawdownPercent: round(maxDrawdownPercent),
+    profitFactor: grossLoss > 0 ? round(grossProfit / grossLoss) : null,
+    averageWinSar: wins.length ? round(grossProfit / wins.length) : null,
+    averageLossSar: losses.length ? round(losses.reduce((sum, trade) => sum + trade.pnlSar, 0) / losses.length) : null,
+    endingEquitySar: round(equity),
+    transactionCostsSar: round(totalCostsSar)
+  };
+
   return {
-    symbol, benchmark: 'TASI', resultType: 'historical_simulation_not_a_forecast',
+    symbol,
+    benchmark: 'TASI',
+    resultType: 'historical_simulation_not_a_forecast',
+    strategy: 'production_opportunity_engine_swing_replay',
     period: { from: candles[0].timestamp, to: candles.at(-1).timestamp },
-    assumptions: { capitalSar, riskPercent, commissionPercentPerSide: commissionPercent, slippageBpsPerSide: slippageBps, entry: 'next_bar_open', intrabarTieBreak: 'stop_first', maxConcurrentPositions: 1 },
-    summary: {
-      trades: trades.length, wins, losses: trades.length - wins,
-      winRatePercent: trades.length ? Number((wins / trades.length * 100).toFixed(2)) : null,
-      strategyReturnPercent: Number(strategyReturnPercent.toFixed(2)),
-      benchmarkReturnPercent: Number(benchmarkReturnPercent.toFixed(2)),
-      alphaVsTasiPercentagePoints: Number((strategyReturnPercent - benchmarkReturnPercent).toFixed(2)),
-      maxDrawdownPercent: Number(maxDrawdownPercent.toFixed(2)),
-      endingEquitySar: Number(equity.toFixed(2)),
-      transactionCostsSar: Number(totalCostsSar.toFixed(2))
+    assumptions: {
+      capitalSar,
+      riskPercent,
+      commissionPercentPerSide: commissionPercent,
+      slippageBpsPerSide: slippageBps,
+      entry: 'next_session_open',
+      signal: 'completed_daily_bar_only',
+      intrabarTieBreak: 'stop_first',
+      maxConcurrentPositions: 1,
+      brokerFeesIncludedInRecommendationEngine: false
     },
+    summary,
     trades
   };
 }
