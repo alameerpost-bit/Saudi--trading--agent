@@ -14,6 +14,14 @@ test('HTTP API integration: health, skills, validation, security headers, CORS a
     assert.equal(health.status, 200);
     const healthData = await health.json();
     assert.equal(healthData.tradingEnabled, false);
+    assert.equal(healthData.sahmkQuota.blocked, false);
+
+    const quotaStatus = await fetch(`${base}/api/provider/quota`, { headers });
+    assert.equal(quotaStatus.status, 200);
+    const quotaData = await quotaStatus.json();
+    assert.equal(quotaData.provider, 'SAHMK');
+    assert.equal(quotaData.blocked, false);
+    assert.equal(quotaData.tradingEnabled, false);
     assert.equal(healthData.argaamApiKeyConfigured, Boolean(process.env.ARGAAM_API_KEY));
     assert.equal(healthData.argaamSandboxConfigured, healthData.argaamFundamentalsSandboxConfigured, 'both Argaam products must report the same shared credential state');
     assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
