@@ -10,13 +10,14 @@ import { normalizeArgaamFinancials } from './src/saudi/argaam-fundamentals.js';
 import { createFixedWindowRateLimiter, normalizeSahmkBaseUrl, safeProviderMessage } from './src/saudi/http-security.js';
 import { sahmkQuotaGuard } from './src/saudi/provider-quota.js';
 import { normalizeArgaamMarketCandidate, selectMarketSource } from './src/saudi/provider-arbitration.js';
+import { cleanEnvKey } from './src/saudi/env.js';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const API_KEY = process.env.SAHMK_API_KEY;
-const ARGAAM_API_KEY = process.env.ARGAAM_API_KEY; // Shared read-only credential for both Argaam Sandbox products
+const API_KEY = cleanEnvKey(process.env.SAHMK_API_KEY);
+const ARGAAM_API_KEY = cleanEnvKey(process.env.ARGAAM_API_KEY); // Shared read-only credential for both Argaam Sandbox products
 const ARGAAM_BASE = 'https://api-sandbox.argaam.com/api/v1.1';
-const ARGAAM_PRODUCTION_API_KEY = process.env.ARGAAM_PRODUCTION_API_KEY;
+const ARGAAM_PRODUCTION_API_KEY = cleanEnvKey(process.env.ARGAAM_PRODUCTION_API_KEY);
 const ARGAAM_PRODUCTION_BASE = 'https://api.argaam.com/api/v1.1';
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN;
 const BASE = normalizeSahmkBaseUrl(process.env.SAHMK_BASE_URL);
