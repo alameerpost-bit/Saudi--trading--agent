@@ -71,7 +71,7 @@ function renderMarket(){
 }
 function quoteFreshness(q){if(!q)return "لم تصل قراءة";if(q.is_delayed===true)return "متأخرة — لا توصية";if(!q.updated_at)return "توقيت المصدر غير متاح";const date=new Date(q.updated_at);if(Number.isNaN(date.getTime()))return "توقيت غير صالح";return "وقت المصدر: "+date.toLocaleString("ar-SA",{dateStyle:"short",timeStyle:"short"});}
 function renderWatchlist(){
- const body=$("watch-list");body.replaceChildren();
+ const body=$("watch-list");body.replaceChildren();refreshOpportunitySymbols();
  if(!symbols.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=6;td.className="empty-row";td.textContent="قائمة المراقبة فارغة. أضف رمز سهم للبدء.";tr.append(td);body.append(tr);return;}
  for(const symbol of symbols){
   const q=quotes[symbol]?.data;const tr=document.createElement("tr");
@@ -83,6 +83,50 @@ function renderWatchlist(){
   const remove=document.createElement("td"),removeBtn=document.createElement("button");removeBtn.type="button";removeBtn.className="row-action remove";removeBtn.textContent="حذف";removeBtn.addEventListener("click",()=>{symbols=symbols.filter(s=>s!==symbol);delete quotes[symbol];persistWatch();renderWatchlist();if(selectedSymbol===symbol)clearStockDetail();});remove.append(removeBtn);tr.append(remove);body.append(tr);
  }
 }
+
+function refreshOpportunitySymbols(){
+ const select=$("opportunity-symbol");if(!select)return;
+ const current=select.value;select.replaceChildren();
+ for(const symbol of symbols){const option=document.createElement("option");option.value=symbol;option.textContent=symbol;select.append(option);}
+ if(symbols.includes(current))select.value=current;
+ const button=$("run-opportunity-analysis");if(button)button.disabled=!hasSavedRisk||symbols.length===0;
+}
+function renderOpportunityResult(result){
+ const box=$("opportunity-result");box.replaceChildren();box.hidden=false;
+ const heading=document.createElement("h4");
+ const recommendation=result.recommendation;
+ heading.textContent=result.status==="CANDIDATE_REQUIRES_USER_APPROVAL"?"فرصة مرشحة — تتطلب موافقتك":result.status==="BLOCKED"?"تم حجب التحليل":"لا توجد توصية مستوفية للشروط";
+ box.append(heading);box.dataset.state=recommendation?"candidate":result.status==="BLOCKED"?"blocked":"none";
+ if(recommendation){
+  const grid=document.createElement("div");grid.className="result-grid";
+  const metrics=[["الدخول",money(recommendation.entry)+" ر.س"],["الهدف",money(recommendation.target)+" ر.س"],["وقف الخسارة",money(recommendation.stopLoss)+" ر.س"],["العائد/المخاطرة",recommendation.riskReward+" : 1"],["الكمية",recommendation.quantity+" سهم"],["المخاطرة المقدرة",money(recommendation.estimatedRiskSar)+" ر.س"],["الثقة الفنية",recommendation.confidenceScore+"%"]];
+  for(const [label,value] of metrics){const item=document.createElement("div");item.className="result-metric";const small=document.createElement("small");small.textContent=label;const strong=document.createElement("b");strong.textContent=value;item.append(small,strong);grid.append(item);}
+  box.append(grid);
+ }
+ if(Array.isArray(result.reasons)&&result.reasons.length){const list=document.createElement("ul");for(const reason of result.reasons){const item=document.createElement("li");item.textContent=reason;list.append(item);}box.append(list);}
+ const note=document.createElement("p");note.className="muted";note.textContent="المصدر: "+(result.source||"غير متاح")+" · توقيت المصدر: "+(result.sourceTimestamp||"غير متاح")+" · التداول الآلي معطّل. هذه نتيجة تحليلية ولا تنفذ أي أمر.";box.append(note);
+}
+async function runOpportunityAnalysis(){
+ const button=$("run-opportunity-analysis"),symbol=$("opportunity-symbol").value;
+ if(!hasSavedRisk){$("opportunity-analysis-status").textContent="أكمل إعداد رأس المال ونسبة المخاطرة أولاً.";return;}
+ if(!symbol){$("opportunity-analysis-status").textContent="أضف سهماً إلى قائمة المراقبة أولاً.";return;}
+ button.disabled=true;button.textContent="جارٍ التحليل…";$("opportunity-analysis-status").textContent="يتم طلب قراءة السعر والسجل التاريخي وسياق تاسي والتحقق من جودتها.";
+ $("opportunity-result").hidden=true;
+ try{
+  const response=await fetch(API_BASE+"/api/opportunities/analyze",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},cache:"no-store",body:JSON.stringify({
+   symbol,preferences:readRecommendationPreferences(),
+   riskSettings:{capitalSar:Number($("capital").value),riskPercent:Number($("risk").value)}
+  })});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(result.message||result.error||("HTTP "+response.status));
+  renderOpportunityResult(result);
+  $("opportunity-analysis-status").textContent=result.eligible?"اكتمل التحليل. المرشح يحتاج موافقتك ولا يوجد تنفيذ تلقائي.":"اكتمل الفحص دون إصدار توصية دخول.";
+ }catch(error){
+  $("opportunity-analysis-status").textContent="تعذر إكمال التحليل: "+error.message+". لم تصدر أي توصية.";
+ }
+ button.disabled=!hasSavedRisk||symbols.length===0;button.textContent="حلّل السهم";
+}
+
 function showStock(symbol){
  selectedSymbol=symbol;const q=quotes[symbol]?.data;
  $("stock-detail").scrollIntoView({behavior:"smooth",block:"nearest"});
@@ -141,11 +185,12 @@ function openRecommendationModal(){ $("recommendation-modal").hidden=false;docum
 $("close-risk-settings").addEventListener("click",closeRiskModal);
 $("risk-modal").addEventListener("click",event=>{if(event.target===$("risk-modal"))closeRiskModal();});
 document.addEventListener("keydown",event=>{if(event.key==="Escape"){if(!$("recommendation-modal").hidden)closeRecommendationModal();else if(!$("risk-modal").hidden)closeRiskModal();}});
+$("run-opportunity-analysis").addEventListener("click",runOpportunityAnalysis);
 $("save-risk").addEventListener("click",()=>{
  const capital=Number($("capital").value),risk=Number($("risk").value);
  if(!validCapital(capital)||!validRiskPercent(risk)){$("risk-save-status").textContent="أدخل رأس مال موجباً ونسبة مخاطرة بين 0.1% و5%." ;return;}
  try{localStorage.setItem(RISK_KEY,JSON.stringify({capital,risk}));hasSavedRisk=true;$("risk-save-status").textContent="تم حفظ إعدادات المخاطر على هذا الجهاز فقط.";}catch{$("risk-save-status").textContent="تعذر الحفظ في هذا الجهاز.";return;}
- updateRiskBudget();$("risk-modal-description").textContent="تم حفظ الإعدادات. يمكنك تعديلها في أي وقت من أيقونة رأس المال والمخاطر في الشريط العلوي.";closeRiskModal();
+ updateRiskBudget();refreshOpportunitySymbols();$("risk-modal-description").textContent="تم حفظ الإعدادات. يمكنك تعديلها في أي وقت من أيقونة رأس المال والمخاطر في الشريط العلوي.";closeRiskModal();
 });
 document.querySelectorAll(".nav-link").forEach(link=>link.addEventListener("click",()=>{document.querySelectorAll(".nav-link").forEach(item=>item.classList.remove("active"));link.classList.add("active");}));
 updateRiskBudget();renderWatchlist();refreshData();
