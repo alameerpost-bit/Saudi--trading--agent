@@ -513,16 +513,6 @@ app.post('/api/opportunities/analyze', async (req, res) => {
   if (Object.entries(allowedPreferences).some(([key, values]) => !values.includes(suppliedPreferences[key]))) {
     return res.status(400).json({ error: 'invalid_recommendation_preferences', tradingEnabled: false });
   }
-  const commissionPercent = process.env.TRADING_COMMISSION_PERCENT === undefined ? NaN : Number(process.env.TRADING_COMMISSION_PERCENT);
-  const slippageBps = process.env.TRADING_SLIPPAGE_BPS === undefined ? NaN : Number(process.env.TRADING_SLIPPAGE_BPS);
-  if (!Number.isFinite(commissionPercent) || commissionPercent < 0 ||
-      !Number.isFinite(slippageBps) || slippageBps < 0) {
-    return res.status(503).json({
-      error: 'transaction_cost_model_not_configured',
-      message: 'Analysis is paused until verified commission and slippage assumptions are configured.',
-      tradingEnabled: false
-    });
-  }
   const style = suppliedPreferences.style;
   if (style === 'invest' || style === 'all') {
     return res.status(422).json({
@@ -625,8 +615,7 @@ app.post('/api/opportunities/analyze', async (req, res) => {
     market: selected.market,
     candles: selected.candles,
     preferences: suppliedPreferences,
-    riskSettings,
-    transactionCosts: { commissionPercent, slippageBps }
+    riskSettings
   }, { nowMs });
   res.json({
     provider: selection.provider,
