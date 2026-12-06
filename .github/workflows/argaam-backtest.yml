@@ -1,5 +1,13 @@
 name: Argaam backtest
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/argaam-backtest.yml'
+      - 'src/saudi/*backtest.js'
+      - 'src/saudi/argaam-history.js'
+      - 'scripts/argaam-backtest.js'
+      - 'tests/*backtest.test.js'
   workflow_dispatch:
     inputs:
       mode:
@@ -24,7 +32,7 @@ jobs:
         with:
           node-version: 20
       - run: node --test tests/backtest.test.js tests/portfolio-backtest.test.js
-      - if: inputs.mode == 'synthetic'
+      - if: github.event_name == 'push' || inputs.mode == 'synthetic'
         run: node scripts/argaam-backtest.js synthetic
       - if: inputs.mode == 'sandbox-probe'
         env:
