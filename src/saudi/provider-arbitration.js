@@ -80,8 +80,8 @@ export function normalizeArgaamMarketCandidate({ symbol, identity, quotePayload,
     provider,
     symbol: normalizeSymbol(symbol),
     marketId: 1,
-    quote: { provider, symbol: normalizeSymbol(symbol), marketId: 3, price, isDelayed: delayedValue, sourceTimestamp: quoteTimestamp, retrievedAt },
-    market: { provider, marketId: 3, isDelayed: marketDelayedValue, timestamp: marketTimestamp, changePercent },
+    quote: { provider, symbol: normalizeSymbol(symbol), marketId: 1, price, isDelayed: delayedValue, sourceTimestamp: quoteTimestamp, retrievedAt },
+    market: { provider, marketId: 1, isDelayed: marketDelayedValue, timestamp: marketTimestamp, changePercent },
     candles: Array.isArray(candles) ? candles : [],
     reasons
   };
@@ -116,6 +116,8 @@ export function selectMarketSource({ sahm, argaam, symbol, nowMs = Date.now(), m
   const sahmCheck = verifyMarketSource(sahm, { symbol, nowMs, maxQuoteAgeMs, maxMarketAgeMs });
   if (sahmCheck.eligible) return { selected: sahm, provider: 'SAHMK', checks: { SAHMK: sahmCheck, ARGAAM_PRODUCTION: null, ARGAAM_SANDBOX: null } };
   const argaamCheck = verifyMarketSource(argaam, { symbol, nowMs, maxQuoteAgeMs, maxMarketAgeMs });
-  if (argaam?.provider === 'ARGAAM_PRODUCTION' && argaamCheck.eligible) return { selected: argaam, provider: 'ARGAAM_PRODUCTION', checks: { SAHMK: sahmCheck, ARGAAM_PRODUCTION: argaamCheck, ARGAAM_SANDBOX: null } };
-  return { selected: null, provider: null, checks: { SAHMK: sahmCheck, ARGAAM_PRODUCTION: argaamCheck, ARGAAM_SANDBOX: null }, reasons: ['no_verified_fresh_market_source'] };
+  const argaamKey = argaam?.provider === 'ARGAAM_SANDBOX' ? 'ARGAAM_SANDBOX' : 'ARGAAM_PRODUCTION';
+  const checks = { SAHMK: sahmCheck, ARGAAM_PRODUCTION: null, ARGAAM_SANDBOX: null, [argaamKey]: argaamCheck };
+  if (argaam?.provider === 'ARGAAM_PRODUCTION' && argaamCheck.eligible) return { selected: argaam, provider: 'ARGAAM_PRODUCTION', checks };
+  return { selected: null, provider: null, checks, reasons: ['no_verified_fresh_market_source'] };
 }
