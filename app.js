@@ -2,6 +2,8 @@ const $ = id => document.getElementById(id);
 const API_BASE = "https://saudi-trading-agent.onrender.com";
 const WATCH_KEY = "saudi-agent-watchlist-v2";
 const RISK_KEY = "saudi-agent-risk-v1";
+const PREFERENCES_KEY = "saudi-agent-recommendation-preferences-v1";
+const DEFAULT_PREFERENCES = Object.freeze({style:"swing",risk:"balanced",minimumRiskReward:"2",liquidity:"auto"});
 let symbols = readJSON(WATCH_KEY, ["2222"]);
 let quotes = {};
 let market = null;
@@ -20,6 +22,33 @@ function signed(value){const n=Number(value);return Number.isFinite(n)?(n>0?"+":
 function validCapital(value){return Number.isFinite(Number(value))&&Number(value)>0;}
 function validRiskPercent(value){return Number.isFinite(Number(value))&&Number(value)>=0.1&&Number(value)<=5;}
 function setStatus(title,detail,kind="neutral"){const box=$("data-notice");box.dataset.kind=kind;$("data-status-title").textContent=title;$("data-status-detail").textContent=detail;}
+function readRecommendationPreferences(){
+ const saved=readJSON(PREFERENCES_KEY,null);
+ if(!saved||typeof saved!=="object")return {...DEFAULT_PREFERENCES};
+ return {
+  style:["swing","scalp","invest","all"].includes(saved.style)?saved.style:DEFAULT_PREFERENCES.style,
+  risk:["conservative","balanced","high"].includes(saved.risk)?saved.risk:DEFAULT_PREFERENCES.risk,
+  minimumRiskReward:["1.5","2","3"].includes(String(saved.minimumRiskReward))?String(saved.minimumRiskReward):DEFAULT_PREFERENCES.minimumRiskReward,
+  liquidity:["auto","high","medium"].includes(saved.liquidity)?saved.liquidity:DEFAULT_PREFERENCES.liquidity
+ };
+}
+function setRecommendationPreferenceFields(preferences){
+ $("preference-style").value=preferences.style;
+ $("preference-risk").value=preferences.risk;
+ $("preference-rr").value=preferences.minimumRiskReward;
+ $("preference-liquidity").value=preferences.liquidity;
+}
+function currentRecommendationPreferences(){
+ return {style:$("preference-style").value,risk:$("preference-risk").value,minimumRiskReward:$("preference-rr").value,liquidity:$("preference-liquidity").value};
+}
+function saveRecommendationPreferences(){
+ const preferences=currentRecommendationPreferences();
+ if(!["swing","scalp","invest","all"].includes(preferences.style)||!["conservative","balanced","high"].includes(preferences.risk)||!["1.5","2","3"].includes(preferences.minimumRiskReward)||!["auto","high","medium"].includes(preferences.liquidity)){
+  $("recommendation-preferences-status").textContent="تعذر حفظ الإعدادات: تحقق من الاختيارات.";return;
+ }
+ try{localStorage.setItem(PREFERENCES_KEY,JSON.stringify(preferences));$("recommendation-preferences-status").textContent="حُفظت التفضيلات على هذا الجهاز. لن تتجاوز ضوابط الحماية الأساسية.";}
+ catch{$("recommendation-preferences-status").textContent="تعذر الحفظ في هذا الجهاز.";}
+}
 function updateRiskBudget(){const capital=Number($("capital").value),risk=Number($("risk").value);$("risk-budget").innerHTML=validCapital(capital)&&validRiskPercent(risk)?money(capital*risk/100)+' <small>ر.س</small>':"—";}
 function renderMarket(){
  const d=market?.data;if(!d)return;
@@ -101,6 +130,9 @@ function openRiskModal(required=false){$("risk-modal").hidden=false;document.bod
 function closeRiskModal(){if(!hasSavedRisk)return;$("risk-modal").hidden=true;document.body.classList.remove("risk-modal-open");$("open-risk-settings").focus();}
 function openRecommendationModal(){ $("recommendation-modal").hidden=false;document.body.classList.add("risk-modal-open");$("close-recommendation-controls").focus(); }
  function closeRecommendationModal(){ $("recommendation-modal").hidden=true;document.body.classList.remove("risk-modal-open");$("open-recommendation-controls-nav").focus(); }
+ setRecommendationPreferenceFields(readRecommendationPreferences());
+ $("save-recommendation-preferences").addEventListener("click",saveRecommendationPreferences);
+ $("reset-recommendation-preferences").addEventListener("click",()=>{setRecommendationPreferenceFields({...DEFAULT_PREFERENCES});saveRecommendationPreferences();});
  $("open-recommendation-controls-nav").addEventListener("click",openRecommendationModal);
  $("close-recommendation-controls").addEventListener("click",closeRecommendationModal);
  $("done-recommendation-controls").addEventListener("click",closeRecommendationModal);
