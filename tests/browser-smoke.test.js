@@ -92,7 +92,7 @@ test('recommendation governance is absent from dashboard content and opens only 
  assert.equal(await page.locator('#open-recommendation-controls-secondary').count(),0);
  await page.locator('#open-recommendation-controls-nav').click();
  assert.equal(await page.locator('#recommendation-modal').isVisible(),true);
- await page.getByText('التحليل التلقائي',{exact:true}).waitFor();
+ await page.getByText('مصدر البيانات وحداثتها',{exact:true}).waitFor();
  await page.getByText('الهدف السعري',{exact:true}).waitFor();
  await page.locator('#recommendation-modal').getByText('التداول الآلي',{exact:true}).waitFor();
  await page.locator('#done-recommendation-controls').click();
