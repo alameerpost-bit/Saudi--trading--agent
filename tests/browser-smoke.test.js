@@ -155,7 +155,7 @@ test('market-wide opportunity discovery does not accept a manually selected symb
  await page.locator('#save-risk').click();
  const button=page.locator('#run-opportunity-analysis');
  assert.equal(await button.isDisabled(),true);
- assert.match(await page.locator('#opportunity-analysis-status').innerText(),/لا نعتمد على قائمة المراقبة/);
+ assert.match(await page.locator('#opportunity-analysis-status').innerText(),/لن نعتمد على قائمة المراقبة/);
  assert.equal(analysisRequests,0);
  await page.close();
 });
@@ -168,7 +168,7 @@ test('opportunity discovery is independent from the watchlist and stays disabled
  await page.locator('#save-risk').click();
  const button=page.locator('#run-opportunity-analysis');
  assert.equal(await button.isDisabled(),true);
- assert.match(await page.locator('#opportunity-analysis-status').innerText(),/لا نعتمد على قائمة المراقبة/);
+ assert.match(await page.locator('#opportunity-analysis-status').innerText(),/لن نعتمد على قائمة المراقبة/);
  assert.equal(await page.locator('.opportunity-scan-item').count(),0);
  await page.close();
 });
