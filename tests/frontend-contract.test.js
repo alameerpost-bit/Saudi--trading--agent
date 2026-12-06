@@ -145,10 +145,10 @@ test('risk setup is a required first-entry modal with a topbar edit shortcut', (
 test('opportunity analysis is connected to saved preferences and the read-only API', () => {
   assert.doesNotMatch(html, /id="opportunity-symbol"/);
   assert.match(html, /id="run-opportunity-analysis"/);
-  assert.match(html, /فحص قائمة المراقبة/);
-  assert.match(frontend, /symbolsToScan=\\[\\.\\.\\.symbols\\]/);
-  assert.match(frontend, /for\(const symbol of symbolsToScan\)/);
-  assert.match(frontend, /getJSON\("\/api\/provider\/quota"\)/);
+  assert.match(html, /اكتشاف فرص السوق/);
+  assert.match(html, /قائمة المراقبة لا تحدد الأسهم/);
+  assert.doesNotMatch(frontend, /symbolsToScan|opportunity-scan-item/);
+  assert.match(frontend, /محرك اكتشاف الفرص على مستوى سوق تداول مستقل عن قائمة المراقبة/);
   assert.match(html, /id="opportunity-analysis-status"/);
   assert.match(html, /id="opportunity-result"/);
   assert.match(frontend, /API_BASE\+"\/api\/opportunities\/analyze"/);
