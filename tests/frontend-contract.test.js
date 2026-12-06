@@ -49,3 +49,9 @@ test('frontend and backend JavaScript parse without syntax errors', () => {
     assert.equal(result.status, 0, result.stderr || result.stdout);
   }
 });
+
+test('TASI is displayed only in the animated ticker, not duplicated below the data notice', () => {
+  assert.match(html, /class="market-ticker"/);
+  assert.match(html, /id="ticker-tasi-value"/);
+  assert.doesNotMatch(html, /id="tasi-value"|class="index-panel"/);
+});
