@@ -161,7 +161,6 @@ test('opportunity analysis submits saved preferences and renders guarded result'
  await page.locator('#preference-risk').selectOption('conservative');
  await page.locator('#save-recommendation-preferences').click();
  await page.locator('#done-recommendation-controls').click();
- await page.locator('#opportunity-symbol').selectOption('2222');
  await page.locator('#run-opportunity-analysis').click();
  await page.getByText('فرصة مرشحة — تتطلب موافقتك',{exact:true}).waitFor();
  assert.match(await page.locator('#opportunity-result').innerText(),/27\.00/);
@@ -169,6 +168,46 @@ test('opportunity analysis submits saved preferences and renders guarded result'
  await page.close();
 });
 
+
+test('watchlist scan analyzes every saved symbol sequentially and never submits orders',async()=>{
+ const page=await browser.newPage();await mockProvider(page);
+ const analyzed=[];
+ await page.route('https://saudi-trading-agent.onrender.com/api/opportunities/analyze',async route=>{
+  const body=route.request().postDataJSON();analyzed.push(body.symbol);
+  return route.fulfill({json:{
+   symbol:body.symbol,status:'BLOCKED',eligible:false,tradingEnabled:false,
+   recommendation:null,source:null,sourceTimestamp:null,reasons:['fixture_blocked']
+  }});
+ });
+ await page.goto(origin);
+ await page.locator('#risk-modal').waitFor({state:'visible'});
+ await page.locator('#save-risk').click();
+ await page.locator('#symbol').fill('1120');await page.locator('#watch-form button').click();
+ await page.locator('#run-opportunity-analysis').click();
+ await page.getByText(/اكتمل فحص 2 من 2 أسهم/).waitFor();
+ assert.deepEqual(analyzed,['2222','1120']);
+ assert.equal(await page.locator('.opportunity-scan-item').count(),2);
+ assert.ok(analyzed.every(symbol=>/^\\d{4,5}$/.test(symbol)));
+ await page.close();
+});
+
+test('watchlist scan stops immediately when provider quota is exhausted',async()=>{
+ const page=await browser.newPage();await mockProvider(page);
+ let analyses=0;
+ await page.route('https://saudi-trading-agent.onrender.com/api/opportunities/analyze',async route=>{
+  analyses++;
+  return route.fulfill({status:429,json:{error:'daily_quota_exhausted',message:'quota exhausted',retryAt:'2026-12-07T08:00:00Z'}});
+ });
+ await page.goto(origin);
+ await page.locator('#risk-modal').waitFor({state:'visible'});
+ await page.locator('#save-risk').click();
+ await page.locator('#symbol').fill('1120');await page.locator('#watch-form button').click();
+ await page.locator('#run-opportunity-analysis').click();
+ await page.getByText(/أوقف الفحص لحماية حصة سهمك/).waitFor();
+ assert.equal(analyses,1);
+ assert.equal(await page.locator('.opportunity-scan-item').count(),0);
+ await page.close();
+});
 
 test('dashboard stops before market requests when Sahm daily quota is exhausted',async()=>{
  const page=await browser.newPage();const calls=await mockProvider(page,{quotaBlocked:true});
