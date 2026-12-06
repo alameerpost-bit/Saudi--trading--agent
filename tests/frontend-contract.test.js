@@ -14,7 +14,7 @@ test('all frontend DOM references resolve to published HTML elements', () => {
 });
 
 test('dashboard navigation exposes every agreed product area', () => {
-  for (const id of ['dashboard','opportunities','stocks','capital-management','recommendations','broker','roadmap']) {
+  for (const id of ['dashboard','opportunities','stocks','recommendations','broker','roadmap']) {
     assert.match(html, new RegExp('id="' + id + '"'));
     assert.match(html, new RegExp('href="#' + id + '"'));
   }
@@ -31,8 +31,11 @@ test('frontend uses only existing read-only market, quote and skills routes', ()
 });
 
 test('risk settings collect capital and risk percentage only', () => {
+  assert.match(html, /id="risk-modal"/);
+  assert.match(html, /id="open-risk-settings"/);
   assert.match(html, /id="capital"/);
   assert.match(html, /id="risk"/);
+  assert.doesNotMatch(html, /id="capital-management"/);
   assert.doesNotMatch(html, /id="entry"|id="stop"/);
   assert.match(html, /سعر الدخول − وقف الخسارة/);
 });
@@ -88,4 +91,16 @@ test('system health is presented as a separate animated ticker with live status 
 
 test('system status ticker appears immediately above the TASI ticker', () => {
   assert.ok(html.indexOf('class="system-ticker"') < html.indexOf('class="market-ticker"'));
+});
+
+
+test('market breadth card spans the dashboard width', () => {
+  assert.match(html, /class="market-grid"[\s\S]*?class="panel stat-panel"/);
+  assert.match(readFileSync(new URL('../styles.css', import.meta.url), 'utf8'), /\.market-grid\{grid-template-columns:minmax\(0,1fr\)\}/);
+});
+
+test('risk setup is a required first-entry modal with a topbar edit shortcut', () => {
+  assert.match(frontend, /if\(!hasSavedRisk\)openRiskModal\(true\)/);
+  assert.match(frontend, /open-risk-settings/);
+  assert.match(frontend, /closeRiskModal/);
 });
