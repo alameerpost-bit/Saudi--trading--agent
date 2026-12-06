@@ -155,7 +155,16 @@ async function refreshData(){
    setStatus("تم إيقاف طلبات سهمك تلقائياً","لن يرسل النظام أي طلبات إضافية إلى سهمك حتى "+reset+". لا تصدر توصيات باستخدام بيانات قديمة.","warning");
    button.disabled=false;button.textContent="↻ تحديث البيانات";return;
   }
- }catch(error){if(error.status!==404){console.warn("Could not read Sahm quota status:",error.code||error.status||"unavailable");}}
+ }catch(error){
+  $("provider-health").textContent="تعذر التحقق من حصة سهمك";
+  $("provider-health").closest(".system-status-item").dataset.state="bad";
+  $("provider-health-copy").textContent=$("provider-health").textContent;
+  $("quality-health").textContent="تم إيقاف التحديث احترازياً";
+  $("quality-health").closest(".system-status-item").dataset.state="warning";
+  $("quality-health-copy").textContent=$("quality-health").textContent;
+  setStatus("لم يتم إرسال طلبات إلى سهمك","تعذر التحقق من حالة الحصة اليومية عبر الخادم. أوقف النظام التحديث احترازياً حتى تتوفر واجهة فحص الحصة؛ لا تستخدم بيانات قديمة لإصدار توصيات.","warning");
+  button.disabled=false;button.textContent="↻ تحديث البيانات";return;
+ }
  const requestedSymbols=[...symbols];const results=await Promise.allSettled([getJSON("/api/market/summary"),...requestedSymbols.map(s=>getJSON("/api/quote/"+encodeURIComponent(s)))]);
  const marketResult=results[0];if(marketResult.status==="fulfilled"){market=marketResult.value;renderMarket();}
  let good=0,delayed=market?.data?.is_delayed===true,missingTimestamp=!market?.data?.timestamp;
