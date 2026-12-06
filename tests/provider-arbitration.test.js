@@ -52,3 +52,19 @@ test('both quote and TASI timestamps are mandatory and checked independently', (
   assert.ok(result.reasons.includes('tasi_data_stale'));
   assert.equal(result.eligible, false);
 });
+
+test('Argaam response envelope timestamp cannot disguise stale underlying quote and TASI rows', () => {
+  const normalized = normalizeArgaamMarketCandidate({
+    symbol: '2222',
+    identity: { timestamp: '2026-12-06T09:59:59Z', data: { symbol: '2222', profile: [{ companyID: 3509, stockSymbol: '2222.SE' }] } },
+    quotePayload: { timestamp: '2026-12-06T09:59:59Z', data: { companyId: 3509, marketId: 3, forDate: '2026-11-29T00:00:00', companyPrices: [{ Close: 26.36, ForTime: '2026-11-29T10:02:00' }] } },
+    marketPayload: { timestamp: '2026-12-06T09:59:59Z', data: { marketId: 3, data: [{ marketID: 3, tradingDate: '11-29-2026', percentageChange: 0.8623, isOpened: false }] } },
+    candles,
+    retrievedAt: new Date(nowMs).toISOString()
+  });
+  assert.equal(Date.parse(normalized.quote.sourceTimestamp), Date.parse('2026-11-29T10:02:00Z'));
+  assert.equal(Date.parse(normalized.market.timestamp), Date.parse('2026-11-29T00:00:00Z'));
+  assert.ok(normalized.reasons.includes('argaam_quote_delay_status_not_verified_false'));
+  assert.ok(normalized.reasons.includes('argaam_tasi_delay_status_not_verified_false'));
+  assert.equal(verifyMarketSource(normalized, { symbol: '2222', nowMs }).eligible, false);
+});
