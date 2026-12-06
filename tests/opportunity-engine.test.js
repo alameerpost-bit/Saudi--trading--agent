@@ -99,3 +99,15 @@ test('higher liquidity and risk-reward preferences tighten eligibility', () => {
   assert.equal(result.eligible, false);
   assert.ok(result.reasons.length > 0);
 });
+
+test('all-timeframe and investment modes remain blocked until their data requirements exist', () => {
+  const all = analyzeTechnicalOpportunity(fixture({
+    preferences: { ...fixture().preferences, style: 'all' }
+  }), { nowMs });
+  assert.ok(all.reasons.includes('multi_timeframe_analysis_not_implemented'));
+  const incompleteFundamentals = analyzeTechnicalOpportunity(fixture({
+    preferences: { ...fixture().preferences, style: 'invest' },
+    fundamentals: { usableForAutomatedFundamentalScoring: true, metrics: { revenueGrowthYoY: 5 } }
+  }), { nowMs });
+  assert.ok(incompleteFundamentals.reasons.includes('complete_verified_fundamental_metrics_required'));
+});
