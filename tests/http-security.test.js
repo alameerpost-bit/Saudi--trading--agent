@@ -54,6 +54,10 @@ test('Sahm daily quota exhaustion blocks requests until the next Riyadh day', ()
   assert.equal(blocked.reason, 'daily_quota_exhausted');
   assert.equal(blocked.retryAt, '2026-12-06T21:00:00.000Z');
   assert.equal(guard.getStatus().blocked, true);
+  const successfulHttpErrorPayload = createDailyQuotaGuard({ clock: () => now });
+  assert.equal(successfulHttpErrorPayload.recordResponse({
+    status: 200, body: { message: "You've reached your API limit for today." }
+  }).reason, 'daily_quota_exhausted');
   now = Date.parse('2026-12-06T20:59:59.000Z');
   assert.equal(guard.getStatus().blocked, true);
   now = Date.parse('2026-12-06T21:00:00.000Z');
