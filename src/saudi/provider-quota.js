@@ -1,4 +1,4 @@
-const DAILY_LIMIT_PATTERN = /(?:daily|per[- ]day|24[- ]hour).{0,50}(?:quota|limit|request)|(?:quota|limit|request).{0,50}(?:daily|per[- ]day|24[- ]hour)|daily quota|daily request limit|quota exceeded/i;
+const DAILY_LIMIT_PATTERN = /(?:daily|today|per[- ]day|24[- ]hour).{0,80}(?:quota|limit|request|call)|(?:quota|limit|request|call).{0,80}(?:daily|today|per[- ]day|24[- ]hour)|(?:quota|limit).{0,80}(?:reached|exceeded)|(?:reached|exceeded).{0,80}(?:quota|limit)/i;
 const GENERIC_LIMIT_PATTERN = /rate.?limit|too many requests|request limit exceeded/i;
 
 function nextRiyadhMidnight(nowMs) {
