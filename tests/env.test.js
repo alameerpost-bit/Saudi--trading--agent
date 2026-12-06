@@ -7,7 +7,7 @@ test('cleanEnvKey preserves an ordinary API key', () => {
 });
 
 test('cleanEnvKey trims surrounding whitespace and newlines', () => {
-  assert.equal(cleanEnvKey('  \\n  abc123-token  \\r\\n '), 'abc123-token');
+  assert.equal(cleanEnvKey('  \n  abc123-token  \r\n '), 'abc123-token');
 });
 
 test('cleanEnvKey removes matching wrapping quotes', () => {
@@ -16,7 +16,7 @@ test('cleanEnvKey removes matching wrapping quotes', () => {
 });
 
 test('cleanEnvKey returns undefined for empty values', () => {
-  assert.equal(cleanEnvKey('  \\n  '), undefined);
+  assert.equal(cleanEnvKey('  \n  '), undefined);
   assert.equal(cleanEnvKey(null), undefined);
   assert.equal(cleanEnvKey(undefined), undefined);
 });
