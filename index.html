@@ -13,7 +13,7 @@
 <a class="nav-link active" href="#dashboard"><span>◫</span> لوحة السوق</a>
 <a class="nav-link" href="#opportunities"><span>⌁</span> فرص الدخول <em id="opportunity-count">0</em></a>
 <a class="nav-link" href="#stocks"><span>▤</span> الأسهم والمراقبة</a>
-<a class="nav-link" href="#capital"><span>◈</span> رأس المال والمخاطر</a>
+<a class="nav-link" href="#capital-management"><span>◈</span> رأس المال والمخاطر</a>
 <a class="nav-link" href="#recommendations"><span>◎</span> ضوابط التوصيات</a>
 <a class="nav-link" href="#broker"><span>▣</span> الوسيط المالي</a>
 <a class="nav-link" href="#roadmap"><span>⌘</span> خارطة التطوير</a>
@@ -42,7 +42,7 @@
 <div class="table-wrap"><table><thead><tr><th>الشركة / الرمز</th><th>آخر سعر</th><th>التغير</th><th>حالة البيانات</th><th>التفاصيل</th><th></th></tr></thead><tbody id="watch-list"></tbody></table></div></div>
 <div class="panel stock-detail" id="stock-detail"><div class="detail-placeholder"><span class="empty-icon small">▤</span><div><b>تفاصيل السهم</b><p>اختر سهماً من القائمة لعرض قراءته وتوقيت المصدر. الرسم التاريخي سيظهر بعد ربط بيانات تاريخية والتحقق من بنيتها؛ لن نرسم بيانات وهمية.</p></div></div><div id="stock-detail-content" hidden><div class="detail-heading"><div><span class="eyebrow">STOCK SNAPSHOT</span><h3 id="detail-symbol">—</h3></div><span class="status-chip" id="detail-state">—</span></div><div class="detail-metrics"><div><small>آخر سعر</small><b id="detail-price">—</b></div><div><small>التغير</small><b id="detail-change">—</b></div><div><small>توقيت المصدر</small><b id="detail-time">—</b></div></div><p class="muted" id="detail-source">المصدر: —</p><div class="chart-placeholder"><span>▥</span><b>الرسم البياني التاريخي</b><small>غير متاح في هذه المعاينة حتى توثيق مخطط بيانات التاريخ من المزود.</small></div></div></div>
 </section>
-<section id="capital" class="page-section">
+<section id="capital-management" class="page-section">
 <div class="page-heading"><div><span class="eyebrow">POSITION SIZING</span><h2>رأس المال وإدارة المخاطر</h2><p>حدد رأس المال ونسبة المخاطرة؛ يطبق المحرك الحدود على كل فرصة بعد توفر سعر الدخول ووقف الخسارة الموثقين.</p></div></div>
 <div class="capital-grid"><div class="panel"><span class="eyebrow">إعدادات الحساب</span><label class="field-label" for="capital">رأس المال المتاح <span>ريال سعودي</span></label><input id="capital" class="field-input" type="number" min="1" step="any" value="1000"><label class="field-label" for="risk">نسبة المخاطرة لكل صفقة <span>%</span></label><input id="risk" class="field-input" type="number" min="0.1" max="5" step="0.1" value="1"><button id="save-risk" class="btn btn-primary btn-wide" type="button">حفظ إعدادات المخاطر</button><p id="risk-save-status" class="form-hint" aria-live="polite">لا يتم إرسال هذه القيم إلى وسيط أو تنفيذ أي أمر.</p></div>
 <div class="panel risk-summary"><span class="eyebrow">حد المخاطرة النظري</span><strong id="risk-budget">10.00 <small>ر.س</small></strong><p>الحد الأقصى للخسارة المستهدف في الصفقة الواحدة، قبل العمولات والانزلاق.</p><div class="risk-rule"><b>كيف تُحسب الكمية؟</b><p>ميزانية المخاطرة ÷ (سعر الدخول − وقف الخسارة). لا تُحسب الكمية إلا من بيانات فرصة اجتازت بوابة الجودة.</p></div></div></div>
