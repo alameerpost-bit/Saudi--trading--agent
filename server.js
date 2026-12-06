@@ -296,7 +296,7 @@ app.get('/api/history/:symbol', async (req, res) => {
   }
 });
 
-const ARGAAM_TADAWUL_MARKET_ID = 3;
+const ARGAAM_TADAWUL_MARKET_ID = 1;
 
 // Provider catalogue endpoint for verifying market IDs directly against Argaam.
 app.get('/api/argaam/markets', async (_req, res) => {
@@ -387,7 +387,7 @@ app.get('/api/argaam/company/:symbol', async (req, res) => {
   } catch (error) { argaamError(res, error); }
 });
 
-// Read-only Argaam Sandbox endpoints. MarketID=3 identifies TASI in Argaam's market catalogue.
+// Read-only Argaam Sandbox endpoints. MarketID=1 identifies Saudi Tadawul main market.
 app.get('/api/argaam/quote/:symbol', async (req, res) => {
   const symbol = validSymbol(req, res);
   if (!symbol) return;
