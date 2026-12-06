@@ -80,21 +80,20 @@ test('watchlist add/remove, stock details and topbar risk settings work',async()
  await page.close();
 });
 
-test('recommendation governance opens as a modal and closes without changing safety controls',async()=>{
+test('recommendation governance is absent from dashboard content and opens only from navigation',async()=>{
  const page=await browser.newPage();await mockProvider(page);
  await page.goto(origin);
  await page.locator('#risk-modal').waitFor({state:'visible'});
  await page.locator('#save-risk').click();
+ assert.equal(await page.locator('#recommendations').count(),0);
+ assert.equal(await page.locator('#open-recommendation-controls').count(),0);
+ assert.equal(await page.locator('#open-recommendation-controls-secondary').count(),0);
  await page.locator('#open-recommendation-controls-nav').click();
  assert.equal(await page.locator('#recommendation-modal').isVisible(),true);
  await page.getByText('التحليل التلقائي',{exact:true}).waitFor();
  await page.getByText('الهدف السعري',{exact:true}).waitFor();
  await page.locator('#recommendation-modal').getByText('التداول الآلي',{exact:true}).waitFor();
  await page.locator('#done-recommendation-controls').click();
- assert.equal(await page.locator('#recommendation-modal').isVisible(),false);
- await page.locator('#open-recommendation-controls').click();
- assert.equal(await page.locator('#recommendation-modal').isVisible(),true);
- await page.locator('#close-recommendation-controls').click();
  assert.equal(await page.locator('#recommendation-modal').isVisible(),false);
  await page.close();
 });
