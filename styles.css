@@ -16,3 +16,24 @@ a{color:inherit;text-decoration:none}button,input{font:inherit}.topbar{height:70
 @media(max-width:1100px){.market-grid{grid-template-columns:repeat(2,1fr)}.app-shell{gap:18px;padding:20px}.sidebar{width:190px}.skills-grid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:760px){.topbar{height:62px;padding:0 14px}.topbar-meta>span:not(.live-dot):not(.safety-pill){display:none}.app-shell{display:block;padding:13px 12px}.sidebar{position:sticky;top:62px;z-index:15;height:auto;width:auto;margin:0 -12px 17px;padding:7px 10px;background:#0b1520ed;border-bottom:1px solid var(--line);overflow-x:auto}.sidebar-label,.sidebar-foot{display:none}.sidebar nav{display:flex;gap:5px;width:max-content}.nav-link{padding:8px 10px;white-space:nowrap;font-size:10px}.nav-link>span{font-size:13px}.page-heading h1,.page-heading h2{font-size:21px}.page-heading p{font-size:10px}.market-grid{gap:8px}.panel{padding:13px}.index-value{font-size:29px}.stat-panel>strong{font-size:20px}.panel-toolbar{align-items:flex-start;flex-direction:column}.add-symbol{width:100%}.add-symbol input{flex:1;width:auto}.capital-grid,.controls-grid{grid-template-columns:1fr}.broker-panel{align-items:flex-start;padding:16px}.roadmap-item{align-items:flex-start}.roadmap-item em{max-width:75px;text-align:left}.skills-grid{grid-template-columns:1fr 1fr}.app-footer{flex-direction:column}.notice{align-items:flex-start}.notice .source-label{display:none}}
 @media(max-width:420px){.market-grid{grid-template-columns:1fr 1fr}.index-panel{grid-column:span 2}.skills-grid{grid-template-columns:1fr}.page-heading{align-items:flex-start}.page-heading .btn{padding:8px 10px}.detail-metrics{grid-template-columns:1fr 1fr}.detail-metrics>div:last-child{grid-column:span 2}}
+
+/* Market breadth occupies the full dashboard content width. */
+.market-grid{grid-template-columns:minmax(0,1fr)}
+.market-grid>.stat-panel{width:100%}
+.breadth-row{justify-content:space-around;gap:18px}
+.breadth-row>div{flex:1;text-align:center}
+/* Required first-entry risk setup and topbar shortcut. */
+.topbar-risk-button{display:inline-flex;align-items:center;gap:7px;border:1px solid #655536;border-radius:9px;padding:7px 11px;background:#1b2a34;color:#e8d39e;font-size:10px;font-weight:750;cursor:pointer}
+.topbar-risk-button>span:first-child{font-size:16px}
+.topbar-risk-button:hover{background:#263847;border-color:var(--gold)}
+.risk-modal-backdrop[hidden]{display:none}
+.risk-modal-backdrop{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:18px;background:#03080dcc;backdrop-filter:blur(8px)}
+.risk-modal{width:min(760px,100%);max-height:min(90vh,780px);overflow:auto;padding:22px;border-color:#5b5138;box-shadow:0 24px 90px #000a}
+.risk-modal-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.risk-modal-heading h2{margin:4px 0;font-size:21px}
+.risk-modal>p{margin:6px 0 17px;line-height:1.8}
+.risk-modal .capital-grid{grid-template-columns:1fr 1fr}
+.risk-input-panel{background:#0c1722}
+.risk-modal-close{width:34px;height:34px;border:1px solid var(--line);border-radius:9px;background:#172634;color:var(--text);font-size:22px;cursor:pointer}
+body.risk-modal-open{overflow:hidden}
+@media(max-width:760px){.topbar{padding:0 10px}.topbar-meta{gap:6px}.topbar-meta>span:not(.live-dot):not(.safety-pill){display:none}.topbar-risk-button{padding:6px 8px;font-size:9px}.risk-modal{padding:16px}.risk-modal .capital-grid{grid-template-columns:1fr}.risk-modal-heading h2{font-size:18px}}
