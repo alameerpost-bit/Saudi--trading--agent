@@ -4,7 +4,8 @@ import { backtestSaudiTrendStrategy } from '../src/saudi/backtest.js';
 
 function marketSeries(length = 140, base = 100, trend = 0.08) {
   return Array.from({ length }, (_, i) => {
-    const close = base + i * trend + Math.sin(i / 4) * 1.8;
+    const movement = i < 65 ? -0.08 * i : -5.2 + (i - 65) * (trend + 0.27);
+    const close = base + movement + Math.sin(i / 4) * 1.8;
     return {
       timestamp: new Date(Date.UTC(2026, 0, 1 + i)).toISOString(),
       open: close - 0.15, high: close + 0.8, low: close - 0.8,
@@ -29,6 +30,7 @@ test('backtest reports strategy, TASI benchmark, alpha, drawdown and transaction
   assert.ok(Number.isFinite(result.summary.alphaVsTasiPercentagePoints));
   assert.ok(result.summary.maxDrawdownPercent >= 0);
   assert.ok(result.summary.transactionCostsSar >= 0);
+  assert.ok(result.summary.trades > 0, 'fixture should exercise at least one completed trade');
   assert.equal(result.assumptions.entry, 'next_bar_open');
   assert.equal(result.assumptions.intrabarTieBreak, 'stop_first');
 });
