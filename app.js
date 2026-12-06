@@ -146,26 +146,51 @@ function renderOpportunityResult(result){
  if(Array.isArray(result.reasons)&&result.reasons.length){const list=document.createElement("ul");for(const reason of result.reasons){const item=document.createElement("li");item.textContent=reason;list.append(item);}box.append(list);}
  const note=document.createElement("p");note.className="muted";note.textContent="المصدر: "+(result.source||"غير متاح")+" · توقيت المصدر: "+(result.sourceTimestamp||"غير متاح")+" · التداول الآلي معطّل. هذه نتيجة تحليلية ولا تنفذ أي أمر.";box.append(note);
 }
-async function runOpportunityAnalysis(){
- const button=$("run-opportunity-analysis"),symbol=$("opportunity-symbol").value;
- if(!hasSavedRisk){$("opportunity-analysis-status").textContent="أكمل إعداد رأس المال ونسبة المخاطرة أولاً.";return;}
- if(!symbol){$("opportunity-analysis-status").textContent="أضف سهماً إلى قائمة المراقبة أولاً.";return;}
- button.disabled=true;button.textContent="جارٍ التحليل…";$("opportunity-analysis-status").textContent="يتم طلب قراءة السعر والسجل التاريخي وسياق تاسي والتحقق من جودتها.";
- $("opportunity-result").hidden=true;
- try{
-  const response=await fetch(API_BASE+"/api/opportunities/analyze",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},cache:"no-store",body:JSON.stringify({
-   symbol,preferences:readRecommendationPreferences(),
-   riskSettings:{capitalSar:Number($("capital").value),riskPercent:Number($("risk").value)}
-  })});
-  const result=await response.json().catch(()=>({}));
-  if(response.status===404)throw new Error("واجهة تحليل الفرص الجديدة لم تُنشر على خادم المعاينة بعد؛ لم تصدر أي توصية.");
-  if(!response.ok)throw new Error(result.message||result.error||("HTTP "+response.status));
-  renderOpportunityResult(result);
-  $("opportunity-analysis-status").textContent=result.eligible?"اكتمل التحليل. المرشح يحتاج موافقتك ولا يوجد تنفيذ تلقائي.":"اكتمل الفحص دون إصدار توصية دخول.";
- }catch(error){
-  $("opportunity-analysis-status").textContent="تعذر إكمال التحليل: "+error.message+". لم تصدر أي توصية.";
+function renderOpportunityScanItem(symbol,result){
+ const card=document.createElement("article");card.className="opportunity-scan-item";
+ const title=document.createElement("h4");title.textContent=symbol+" · "+(result.status==="CANDIDATE_REQUIRES_USER_APPROVAL"?"فرصة مرشحة":result.status==="BLOCKED"?"محجوب":"لا توجد فرصة مستوفية");card.append(title);
+ if(result.recommendation){
+  const rec=result.recommendation;const metrics=[["الدخول",money(rec.entry)+" ر.س"],["الهدف",money(rec.target)+" ر.س"],["وقف الخسارة",money(rec.stopLoss)+" ر.س"],["العائد/المخاطرة",rec.riskReward+" : 1"],["الكمية",rec.quantity+" سهم"],["المخاطرة",money(rec.estimatedRiskSar)+" ر.س"]];
+  const grid=document.createElement("div");grid.className="result-grid";
+  for(const [label,value] of metrics){const item=document.createElement("div");item.className="result-metric";const small=document.createElement("small");small.textContent=label;const strong=document.createElement("b");strong.textContent=value;item.append(small,strong);grid.append(item);}
+  card.append(grid);
  }
- button.disabled=!hasSavedRisk||symbols.length===0;button.textContent="حلّل السهم";
+ if(Array.isArray(result.reasons)&&result.reasons.length){const list=document.createElement("ul");for(const reason of result.reasons){const item=document.createElement("li");item.textContent=reason;list.append(item);}card.append(list);}
+ const note=document.createElement("p");note.className="muted";note.textContent="المصدر: "+(result.source||"غير متاح")+" · وقت المصدر: "+(result.sourceTimestamp||"غير متاح")+" · لا يوجد تنفيذ آلي.";card.append(note);
+ return card;
+}
+async function runOpportunityAnalysis(){
+ const button=$("run-opportunity-analysis"),symbolsToScan=[...symbols];
+ if(!hasSavedRisk){$("opportunity-analysis-status").textContent="أكمل إعداد رأس المال ونسبة المخاطرة أولاً.";return;}
+ if(!symbolsToScan.length){$("opportunity-analysis-status").textContent="قائمة المراقبة فارغة. أضف الأسهم أولاً.";return;}
+ button.disabled=true;button.textContent="جارٍ فحص القائمة…";
+ const output=$("opportunity-result");output.replaceChildren();output.hidden=false;
+ $("opportunity-analysis-status").textContent="يتم فحص "+symbolsToScan.length+" سهماً بالتتابع. يتوقف الفحص عند تعذر التحقق من المزود أو الحصة.";
+ try{
+  const quota=await getJSON("/api/provider/quota");
+  if(quota.blocked)throw Object.assign(new Error("حصة سهمك مستنفدة؛ أوقف الفحص قبل إرسال أي تحليل."),{code:quota.reason||"daily_quota_exhausted",retryAt:quota.retryAt});
+  let completed=0,candidates=0;
+  for(const symbol of symbolsToScan){
+   if(!symbols.includes(symbol))continue;
+   $("opportunity-analysis-status").textContent="فحص "+symbol+" ("+(completed+1)+" من "+symbolsToScan.length+") — الطلبات متسلسلة لتجنب الضغط على المزود.";
+   const response=await fetch(API_BASE+"/api/opportunities/analyze",{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},cache:"no-store",body:JSON.stringify({
+    symbol,preferences:readRecommendationPreferences(),
+    riskSettings:{capitalSar:Number($("capital").value),riskPercent:Number($("risk").value)}
+   })});
+   const result=await response.json().catch(()=>({}));
+   if(!response.ok){
+    const error=new Error(result.message||result.error||("HTTP "+response.status));error.code=result.error||null;error.status=response.status;error.retryAt=result.retryAt||null;throw error;
+   }
+   if(!symbols.includes(symbol))continue;
+   output.append(renderOpportunityScanItem(symbol,result));completed++;
+   if(result.recommendation) candidates++;
+  }
+  $("opportunity-analysis-status").textContent="اكتمل فحص "+completed+" من "+symbolsToScan.length+" أسهم. الفرص المرشحة: "+candidates+" — جميعها تتطلب موافقتك ولا تنفذ تلقائياً.";
+ }catch(error){
+  const quotaFailure=["daily_quota_exhausted","provider_rate_limited"].includes(error.code)||error.status===429;
+  $("opportunity-analysis-status").textContent=(quotaFailure?"أوقف الفحص لحماية حصة سهمك. ":"توقف الفحص احترازياً بسبب تعذر التحقق من البيانات. ")+error.message+" لم تُصدر توصية للأسهم التي لم تُفحص.";
+ }
+ button.disabled=!hasSavedRisk||symbols.length===0;button.textContent="فحص قائمة المراقبة";
 }
 
 function showStock(symbol){
