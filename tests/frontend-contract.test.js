@@ -14,7 +14,7 @@ test('all frontend DOM references resolve to published HTML elements', () => {
 });
 
 test('dashboard navigation exposes every agreed product area', () => {
-  for (const id of ['dashboard','opportunities','stocks','capital','recommendations','broker','roadmap']) {
+  for (const id of ['dashboard','opportunities','stocks','capital-management','recommendations','broker','roadmap']) {
     assert.match(html, new RegExp('id="' + id + '"'));
     assert.match(html, new RegExp('href="#' + id + '"'));
   }
