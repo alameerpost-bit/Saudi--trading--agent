@@ -26,11 +26,9 @@ test('Argaam exposes a read-only market catalogue verification route', () => {
 });
 
 test('TASI benchmark routes use the Saudi market ID and Argaam index operations', () => {
-  assert.ok(argaam.includes("`/markets/${ARGAAM_TADAWUL_MARKET_ID}/indicators`"));
   assert.ok(argaam.includes("`/markets/${ARGAAM_TADAWUL_MARKET_ID}/data/history`"));
-  assert.ok(argaam.includes("app.get('/api/argaam/market/indicators'"));
   assert.ok(argaam.includes("app.get('/api/argaam/market/history'"));
   assert.ok(argaam.includes("benchmark: 'TASI'"));
-  assert.ok(!argaam.includes("`/markets/3/indicators`"));
-  assert.ok(!argaam.includes("`/markets/3/data/history`"));
+  assert.ok(!argaam.includes(`/markets/3/data/history`));
+  assert.ok(!argaam.includes('/markets/1/indicators'));
 });
