@@ -2,36 +2,64 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b1420"><meta name="description" content="وكيل التداول السعودي">
+<meta name="theme-color" content="#0a111b"><meta name="description" content="وكيل التداول السعودي — منصة تحليل ومتابعة للسوق السعودي">
 <link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon.svg"><link rel="stylesheet" href="./styles.css">
-<title>وكيل التداول السعودي</title>
+<title>وكيل التداول السعودي | Saudi Trading Agent</title>
 </head>
 <body>
-<header><div class="brand"><span class="logo">س</span><div><b>وكيل التداول السعودي</b><small>الإصدار التجريبي 0.1</small></div></div><span class="tag">تداول دون تنفيذ آلي</span></header>
-<main>
-<section class="notice" id="data-notice" data-kind="neutral"><b id="data-status-title">جارٍ الاتصال بمصدر البيانات…</b><p id="data-status-detail">يتم التحقق من اتصال SAHMK وتوقيت الأسعار.</p><button id="refresh-data" type="button">تحديث البيانات</button><p id="last-retrieved">لم يتم الجلب بعد.</p></section>
-<div class="heading"><div><small>السوق السعودي</small><h1>لوحة السوق</h1></div><span class="tag">المصدر: SAHMK</span></div>
-<section class="grid">
-<article class="card"><small>مؤشر تاسي</small><strong id="tasi-value">—</strong><small id="tasi-change">بانتظار البيانات</small><small id="tasi-time">وقت بيانات المؤشر: —</small></article>
-<article class="card"><small>اتجاه السوق حسب المزود</small><strong id="market-mood">غير محدد</strong><small id="market-breadth">بانتظار بيانات اتساع السوق</small></article>
-<article class="card"><small>فرص دخول مؤكدة</small><strong>0</strong><small>متوقفة حتى التحقق من حداثة البيانات والتحليل</small></article>
+<header class="topbar"><a class="brand" href="#dashboard" aria-label="الرئيسية"><span class="brand-mark">س</span><span><b>وكيل التداول السعودي</b><small>SAUDI MARKET INTELLIGENCE</small></span></a><div class="topbar-meta"><span class="live-dot"></span><span>وضع القراءة والتحليل</span><span class="safety-pill">لا يوجد تنفيذ آلي</span></div></header>
+<div class="app-shell">
+<aside class="sidebar"><div class="sidebar-label">مساحة العمل</div><nav aria-label="التنقل الرئيسي">
+<a class="nav-link active" href="#dashboard"><span>◫</span> لوحة السوق</a>
+<a class="nav-link" href="#opportunities"><span>⌁</span> فرص الدخول <em id="opportunity-count">0</em></a>
+<a class="nav-link" href="#stocks"><span>▤</span> الأسهم والمراقبة</a>
+<a class="nav-link" href="#capital"><span>◈</span> رأس المال والمخاطر</a>
+<a class="nav-link" href="#recommendations"><span>◎</span> ضوابط التوصيات</a>
+<a class="nav-link" href="#broker"><span>▣</span> الوسيط المالي</a>
+<a class="nav-link" href="#roadmap"><span>⌘</span> خارطة التطوير</a>
+</nav><div class="sidebar-foot"><span class="muted">إصدار الواجهة</span><b>02.00 · Preview</b><span class="muted">الأسعار من مزود البيانات عند توفرها فقط.</span></div></aside>
+<main class="main-content">
+<section id="dashboard" class="page-section">
+<div class="page-heading"><div><span class="eyebrow">الأحد · السوق السعودي</span><h1>نظرة عامة على السوق</h1><p>قراءة موحدة للسوق، جودة البيانات، وحالة فرص التداول.</p></div><button class="btn btn-secondary" id="refresh-data" type="button">↻ تحديث البيانات</button></div>
+<div class="notice" id="data-notice" data-kind="neutral"><span class="notice-indicator"></span><div><b id="data-status-title">جارٍ الاتصال بمصدر البيانات…</b><p id="data-status-detail">يتم التحقق من اتصال SAHMK وحداثة القراءات.</p><small id="last-retrieved">لم يتم الجلب بعد.</small></div><span class="source-label">SAHMK</span></div>
+<div class="section-kicker"><span>مؤشرات السوق</span><small>تُعرض القيم كما وردت من المزود</small></div>
+<div class="market-grid">
+<article class="panel index-panel"><div class="panel-top"><span class="eyebrow">المؤشر العام · TASI</span><span class="status-chip" id="tasi-state">بانتظار البيانات</span></div><strong class="index-value" id="tasi-value">—</strong><div class="index-movement" dir="ltr"><span id="tasi-change-absolute">—</span><span class="movement-dot">•</span><strong id="tasi-change-percent">—</strong></div><div class="panel-bottom"><span id="tasi-time">توقيت المؤشر: غير متاح</span><span>نقطة</span></div></article>
+<article class="panel stat-panel"><span class="eyebrow">اتجاه السوق</span><strong id="market-mood">غير محدد</strong><p id="market-mood-detail">لا توجد قراءة موثقة حتى الآن.</p><div class="stat-foot">حسب استجابة مزود البيانات</div></article>
+<article class="panel stat-panel"><span class="eyebrow">اتساع السوق</span><div class="breadth-row"><div><strong id="advancing">—</strong><small>مرتفع</small></div><div><strong id="declining">—</strong><small>منخفض</small></div><div><strong id="unchanged">—</strong><small>ثابت</small></div></div><div class="stat-foot">الأعداد من المصدر، ولا تُستنتج عند غيابها.</div></article>
+<article class="panel stat-panel"><span class="eyebrow">فرص دخول جاهزة</span><strong id="ready-opportunities">0</strong><p>لا تُعرض فرصة إلا بعد اجتياز فحوص البيانات والمخاطر.</p><div class="stat-foot">التوصيات لا تنفذ أوامر.</div></article>
+</div>
+<div class="section-kicker"><span>حالة المنظومة</span><small>آخر محاولة: <span id="system-time">—</span></small></div>
+<div class="health-grid"><div class="health-item"><span class="health-icon">◉</span><div><b>مصدر الأسعار</b><small id="provider-health">جارٍ التحقق</small></div></div><div class="health-item"><span class="health-icon">◈</span><div><b>جودة البيانات</b><small id="quality-health">غير مكتملة</small></div></div><div class="health-item"><span class="health-icon">⊘</span><div><b>تنفيذ التداول</b><small>معطل — موافقة يدوية مطلوبة</small></div></div></div>
 </section>
-<section class="card"><div class="heading"><div><small>متابعة الأسهم</small><h2>قائمة المراقبة</h2></div><span class="tag">تاسي</span></div>
-<form id="watch-form"><input id="symbol" inputmode="numeric" maxlength="5" placeholder="رمز السهم، مثال 2222" required><button>إضافة</button></form>
-<div class="table-wrap"><table><thead><tr><th>الرمز</th><th>السعر (ريال)</th><th>التغير</th><th>حالة البيانات</th><th></th></tr></thead><tbody id="watch-list"></tbody></table></div>
+<section id="opportunities" class="page-section">
+<div class="page-heading"><div><span class="eyebrow">AUTOMATED SCAN</span><h2>فرص الدخول</h2><p>يحلل النظام الفرص تلقائياً؛ لا حاجة لاختيار الأسهم يدوياً.</p></div><span class="status-chip warning">بوابة البيانات مفعّلة</span></div>
+<div class="empty-state panel"><div class="empty-icon">⌁</div><h3 id="opportunities-title">لا توجد فرص دخول مؤكدة حالياً</h3><p id="opportunities-reason">لن نعرض أسعار دخول أو أهدافاً تقديرية قبل توفر بيانات سوق حديثة ومتحقق منها، ونتائج التحليل الفني واختبارات المخاطر.</p><div class="empty-meta"><span>مصدر موثق</span><span>·</span><span>توقيت حديث</span><span>·</span><span>وقف خسارة وهدف</span><span>·</span><span>حجم مركز محسوب</span></div></div>
 </section>
-<section class="grid two">
-<article class="card"><small>إدارة رأس المال</small><h2>حاسبة المخاطر</h2>
-<label>رأس المال (ريال)<input id="capital" type="number" min="1" value="10000"></label>
-<label>المخاطرة (%)<input id="risk" type="number" min=".1" max="5" step=".1" value="1"></label>
-<label>سعر الدخول<input id="entry" type="number" min=".01" step="any" placeholder="أدخل السعر"></label>
-<label>وقف الخسارة<input id="stop" type="number" min=".01" step="any" placeholder="أدخل السعر"></label>
-<button id="calculate" type="button">احسب حجم المركز</button><p id="result" class="result" aria-live="polite">أدخل القيم لحساب المخاطرة النظرية.</p></article>
-<article class="card"><small>ضوابط التوصية</small><h2>بوابة الدخول</h2>
-<ul><li>مصدر البيانات: SAHMK</li><li>توقيت السعر: يعرض لكل مصدر عند وصوله</li><li>بيانات متأخرة: لا توصية دخول</li><li>العمولات والانزلاق: لم تُحتسب بعد</li></ul>
-<p class="muted">لن يصدر التطبيق توصية دخول عند تأخر البيانات أو نقصها. لا يوجد اتصال بالراجحي المالية ولا تنفيذ أوامر في هذا الإصدار.</p></article>
+<section id="stocks" class="page-section">
+<div class="page-heading"><div><span class="eyebrow">WATCHLIST & EQUITIES</span><h2>الأسهم والمراقبة</h2><p>تابع الرموز، وافتح تفاصيل السهم لمراجعة آخر قراءة متاحة.</p></div></div>
+<div class="panel"><div class="panel-toolbar"><div><h3>قائمة المراقبة</h3><small>تُحفظ القائمة على هذا الجهاز.</small></div><form id="watch-form" class="add-symbol"><input id="symbol" inputmode="numeric" maxlength="5" placeholder="رمز السهم" aria-label="رمز السهم" required><button class="btn btn-primary">إضافة سهم</button></form></div>
+<div class="table-wrap"><table><thead><tr><th>الشركة / الرمز</th><th>آخر سعر</th><th>التغير</th><th>حالة البيانات</th><th>التفاصيل</th><th></th></tr></thead><tbody id="watch-list"></tbody></table></div></div>
+<div class="panel stock-detail" id="stock-detail"><div class="detail-placeholder"><span class="empty-icon small">▤</span><div><b>تفاصيل السهم</b><p>اختر سهماً من القائمة لعرض قراءته وتوقيت المصدر. الرسم التاريخي سيظهر بعد ربط بيانات تاريخية والتحقق من بنيتها؛ لن نرسم بيانات وهمية.</p></div></div><div id="stock-detail-content" hidden><div class="detail-heading"><div><span class="eyebrow">STOCK SNAPSHOT</span><h3 id="detail-symbol">—</h3></div><span class="status-chip" id="detail-state">—</span></div><div class="detail-metrics"><div><small>آخر سعر</small><b id="detail-price">—</b></div><div><small>التغير</small><b id="detail-change">—</b></div><div><small>توقيت المصدر</small><b id="detail-time">—</b></div></div><p class="muted" id="detail-source">المصدر: —</p><div class="chart-placeholder"><span>▥</span><b>الرسم البياني التاريخي</b><small>غير متاح في هذه المعاينة حتى توثيق مخطط بيانات التاريخ من المزود.</small></div></div></div>
 </section>
-<section class="card"><small>خارطة التطوير</small><h2>المراحل التالية</h2><ol><li>إضافة تحليل فني موثق للمضاربة والاستثمار مع شروط واضحة.</li><li>اختبار تاريخي يشمل العمولة والانزلاق ومقارنة تاسي.</li><li>تنبيهات للمراجعة بموافقتك، دون تنفيذ آلي.</li></ol></section>
-<footer>وكيل التداول السعودي 0.1 · أداة مساعدة وليست توصية استثمارية</footer>
-<section class="card" id="skills-panel"><small>محرك المهارات</small><h2>المهارات التحليلية (11)</h2><p class="muted">سجل المهارات ومتطلبات التكييف للسوق السعودي. لا يتم تشغيل أي مهارة أو تنفيذ أوامر حالياً.</p><div id="skills-list" class="skills-grid"><p class="muted">جارٍ تحميل سجل المهارات…</p></div></section>
-</main><script src="./app.js"></script></body></html>
+<section id="capital" class="page-section">
+<div class="page-heading"><div><span class="eyebrow">POSITION SIZING</span><h2>رأس المال وإدارة المخاطر</h2><p>حدد رأس المال ونسبة المخاطرة؛ يطبق المحرك الحدود على كل فرصة بعد توفر سعر الدخول ووقف الخسارة الموثقين.</p></div></div>
+<div class="capital-grid"><div class="panel"><span class="eyebrow">إعدادات الحساب</span><label class="field-label" for="capital">رأس المال المتاح <span>ريال سعودي</span></label><input id="capital" class="field-input" type="number" min="1" step="any" value="1000"><label class="field-label" for="risk">نسبة المخاطرة لكل صفقة <span>%</span></label><input id="risk" class="field-input" type="number" min="0.1" max="5" step="0.1" value="1"><button id="save-risk" class="btn btn-primary btn-wide" type="button">حفظ إعدادات المخاطر</button><p id="risk-save-status" class="form-hint" aria-live="polite">لا يتم إرسال هذه القيم إلى وسيط أو تنفيذ أي أمر.</p></div>
+<div class="panel risk-summary"><span class="eyebrow">حد المخاطرة النظري</span><strong id="risk-budget">10.00 <small>ر.س</small></strong><p>الحد الأقصى للخسارة المستهدف في الصفقة الواحدة، قبل العمولات والانزلاق.</p><div class="risk-rule"><b>كيف تُحسب الكمية؟</b><p>ميزانية المخاطرة ÷ (سعر الدخول − وقف الخسارة). لا تُحسب الكمية إلا من بيانات فرصة اجتازت بوابة الجودة.</p></div></div></div>
+</section>
+<section id="recommendations" class="page-section">
+<div class="page-heading"><div><span class="eyebrow">RECOMMENDATION GOVERNANCE</span><h2>ضوابط التوصيات</h2><p>التحليل آلي، أما اعتماد القرار والتنفيذ فهما بيد المستخدم.</p></div></div>
+<div class="controls-grid"><div class="panel control-row"><div><b>التحليل التلقائي</b><small>فحص الأسهم المرشحة دون تدخل في اختيار الرمز.</small></div><span class="toggle-state enabled">مفعّل مبدئياً</span></div><div class="panel control-row"><div><b>اعتماد المستخدم</b><small>لا تتحول التوصية إلى إجراء إلا بعد مراجعتك وموافقتك.</small></div><span class="toggle-state">إلزامي</span></div><div class="panel control-row"><div><b>التداول الآلي</b><small>لا يوجد إرسال أو تعديل أو إلغاء أوامر تداول.</small></div><span class="toggle-state locked">معطّل</span></div><div class="panel control-row"><div><b>بوابة جودة البيانات</b><small>حجب فرص الدخول عند التأخير أو نقص التوقيت أو المصدر.</small></div><span class="toggle-state enabled">إلزامية</span></div></div>
+<div class="panel"><h3>متطلبات بطاقة التوصية</h3><div class="requirements"><span>السهم والسوق</span><span>مصدر البيانات ووقت القراءة</span><span>سياق تاسي والاتجاه</span><span>الدخول ووقف الخسارة والهدف</span><span>مستوى المخاطرة وحجم المركز</span><span>العمولات والانزلاق</span></div></div>
+</section>
+<section id="broker" class="page-section">
+<div class="page-heading"><div><span class="eyebrow">BROKER ACCESS</span><h2>الوسيط المالي</h2><p>مساحة محايدة للوصول إلى منصة الوسيط الذي تختاره.</p></div></div>
+<div class="panel broker-panel"><div class="broker-symbol">▣</div><div><h3>منصة الوسيط المفضلة</h3><p>لم يتم تحديد الوسيط والرابط الرسمي بعد. لن نضع روابط تخمينية أو نطلب بيانات الدخول. عند تحديد الوسيط، ستفتح أيقونته موقعه الرسمي فقط دون ربط الحساب بالتطبيق.</p><span class="status-chip">لا يوجد ربط حسابات</span></div></div>
+</section>
+<section id="roadmap" class="page-section">
+<div class="page-heading"><div><span class="eyebrow">PRODUCT ROADMAP</span><h2>خارطة التطوير</h2><p>حالة التنفيذ الفعلية، مع فصل المكتمل عن المخطط.</p></div></div>
+<div class="roadmap-list"><div class="roadmap-item done"><span>01</span><div><b>أساسيات الخادم والقراءة فقط</b><small>واجهات السوق والأسعار، فحوص الأمان، وتكامل أرقام Sandbox.</small></div><em>منجز جزئياً</em></div><div class="roadmap-item active"><span>02</span><div><b>واجهة السوق وتجربة الاستخدام</b><small>تنظيم الصفحات، قائمة الأسهم، رأس المال، وضوابط التوصيات.</small></div><em>معاينة أولية</em></div><div class="roadmap-item"><span>03</span><div><b>التحليل الفني والفرص</b><small>تأكيد جودة الأسعار، مؤشرات فنية، أهداف ووقف خسارة.</small></div><em>قيد التطوير</em></div><div class="roadmap-item"><span>04</span><div><b>الاختبار التاريخي</b><small>عمولات وانزلاق ومقارنة عادلة مع مؤشر تاسي.</small></div><em>مخطط</em></div><div class="roadmap-item"><span>05</span><div><b>التنبيهات ومراجعة المستخدم</b><small>تنبيهات موثقة، مع بقاء قرار التنفيذ يدوياً.</small></div><em>مخطط</em></div></div>
+</section>
+<section class="panel skills-panel"><div class="panel-toolbar"><div><span class="eyebrow">ANALYTICS ENGINE</span><h3>المهارات التحليلية (11)</h3><small>سجل المهارات وتكييفها للسوق السعودي.</small></div><span class="status-chip">قراءة فقط</span></div><div id="skills-list" class="skills-grid"><p class="muted">جارٍ تحميل سجل المهارات…</p></div></section>
+<footer class="app-footer"><span>Saudi Trading Agent · Preview 02.00</span><span>تحليل ومتابعة فقط · ليس منصة تنفيذ تداول</span></footer>
+</main></div><script src="./app.js"></script></body></html>
