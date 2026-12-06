@@ -14,11 +14,14 @@ test('all frontend DOM references resolve to published HTML elements', () => {
 });
 
 test('dashboard navigation exposes every agreed product area', () => {
-  for (const id of ['dashboard','opportunities','stocks','broker','roadmap']) {
+  for (const id of ['dashboard','opportunities','stocks','broker']) {
     assert.match(html, new RegExp('id="' + id + '"'));
     assert.match(html, new RegExp('href="#' + id + '"'));
   }
   assert.match(html, /id="open-recommendation-controls-nav"/);
+  assert.doesNotMatch(html, /id="roadmap"|href="#roadmap"|خارطة التطوير/);
+  assert.doesNotMatch(html, /class="panel skills-panel"|id="skills-list"|المهارات التحليلية/);
+  assert.doesNotMatch(frontend, /loadSkills\(/);
 });
 
 test('frontend uses only existing read-only market, quote and skills routes', () => {
