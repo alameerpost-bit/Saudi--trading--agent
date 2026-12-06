@@ -80,6 +80,22 @@ test('watchlist add/remove, stock details and topbar risk settings work',async()
  await page.close();
 });
 
+test('recommendation governance opens as a modal and closes without changing safety controls',async()=>{
+ const page=await browser.newPage();await mockProvider(page);
+ await page.goto(origin);
+ await page.locator('#risk-modal').waitFor({state:'visible'});
+ await page.locator('#save-risk').click();
+ await page.locator('#open-recommendation-controls').click();
+ assert.equal(await page.locator('#recommendation-modal').isVisible(),true);
+ await page.getByText('التحليل التلقائي',{exact:true}).waitFor();
+ await page.getByText('الهدف السعري',{exact:true}).waitFor();
+ await page.getByText('التداول الآلي',{exact:true}).waitFor();
+ await page.locator('#done-recommendation-controls').click();
+ assert.equal(await page.locator('#recommendation-modal').isVisible(),false);
+ assert.equal(await page.locator('#open-recommendation-controls').isVisible(),true);
+ await page.close();
+});
+
 test('delayed market data is visibly blocked and never creates an entry signal',async()=>{
  const page=await browser.newPage();await mockProvider(page,{delayed:true});
  await page.goto(origin);await page.getByText('مهارة 11').waitFor();
