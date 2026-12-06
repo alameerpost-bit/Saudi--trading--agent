@@ -31,6 +31,12 @@ function renderMarket(){
  $("market-mood-detail").textContent=mood?"تصنيف وارد من مزود البيانات، وليس توقعاً للسوق.":"لا توجد قراءة موثقة لاتجاه السوق.";
  $("advancing").textContent=d.advancing??"—";$("declining").textContent=d.declining??"—";$("unchanged").textContent=d.unchanged??"—";
  $("tasi-time").textContent="توقيت المؤشر: "+(d.timestamp||"غير متاح");
+ const ticker=$("ticker-tasi-value")?.closest(".market-ticker");
+ const value=money(d.index_value,2),change=signed(d.index_change),percent=Number.isFinite(Number(d.index_change_percent))?signed(d.index_change_percent)+"%":"—";
+ if(ticker){
+  ticker.classList.toggle("negative",Number(d.index_change_percent)<0);
+  [["ticker-tasi-value","ticker-tasi-value-copy",value],["ticker-tasi-change","ticker-tasi-change-copy",change],["ticker-tasi-percent","ticker-tasi-percent-copy",percent]].forEach(([a,b,v])=>{const first=$(a),second=$(b);if(first)first.textContent=v;if(second)second.textContent=v;});
+ }
 }
 function quoteFreshness(q){if(!q)return "لم تصل قراءة";if(q.is_delayed===true)return "متأخرة — لا توصية";if(!q.updated_at)return "توقيت المصدر غير متاح";const date=new Date(q.updated_at);if(Number.isNaN(date.getTime()))return "توقيت غير صالح";return "وقت المصدر: "+date.toLocaleString("ar-SA",{dateStyle:"short",timeStyle:"short"});}
 function renderWatchlist(){
