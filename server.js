@@ -245,6 +245,9 @@ app.get('/api/history/:symbol', async (req, res) => {
     const data = await providerGet(`/historical/${encodeURIComponent(symbol)}/?${params.toString()}`);
     res.json({ provider: 'SAHMK', symbol, interval, from: from || null, to: to || null, retrievedAt: new Date().toISOString(), data });
   } catch (error) {
+    if (error?.code === 'daily_quota_exhausted' || error?.code === 'provider_rate_limited') {
+      return res.status(429).json(sahmkQuotaPayload(error));
+    }
     const planLimit = error.status === 403;
     res.status(planLimit ? 403 : (error.status === 503 ? 503 : 502)).json({
       error: planLimit ? 'historical_data_plan_required' : 'history_unavailable',
