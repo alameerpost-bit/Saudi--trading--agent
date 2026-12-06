@@ -1,0 +1,46 @@
+import { backtestSaudiTrendStrategy } from './backtest.js';
+import { assessOhlcvQuality } from './safety.js';
+
+const round = n => Number(n.toFixed(2));
+
+// Independent equal-capital sleeves; never shares cash or rebalances across stocks.
+// All sleeves use the very same sessions, and the untouched test window starts flat.
+export function backtestPortfolio({ stocks, benchmarkCandles, capitalSar, riskPercent, commissionPercent, slippageBps, provenance }) {
+  if (provenance !== 'SYNTHETIC_FIXTURE') throw new Error('historical_market_evaluation_not_authorized');
+  const symbols = Object.keys(stocks ?? {}).sort();
+  if (symbols.length < 2) throw new Error('multiple_stocks_required');
+  const n = benchmarkCandles?.length;
+  if (!Number.isInteger(n) || n < 100 || !assessOhlcvQuality(benchmarkCandles).eligible) throw new Error('at_least_100_aligned_sessions_required');
+  for (const symbol of symbols) {
+    if (stocks[symbol].length !== n || !stocks[symbol].every((c, i) => c.timestamp === benchmarkCandles[i].timestamp)) throw new Error('exact_session_alignment_required');
+  }
+  const split = Math.floor(n * 0.7);
+  const run = (start, end) => {
+    const benchmark = benchmarkCandles.slice(0, end);
+    const results = symbols.map(symbol => backtestSaudiTrendStrategy({
+      symbol, candles: stocks[symbol].slice(0, end), benchmarkCandles: benchmark,
+      capitalSar: capitalSar / symbols.length, riskPercent, commissionPercent, slippageBps,
+      evaluationStartIndex: start
+    }));
+    let peak = capitalSar, drawdown = 0;
+    const curve = results[0].equityCurve.map((bar, i) => {
+      const equity = results.reduce((sum, r) => sum + r.equityCurve[i].equitySar, 0);
+      peak = Math.max(peak, equity);
+      drawdown = Math.max(drawdown, (peak - equity) / peak * 100);
+      return { timestamp: bar.timestamp, equitySar: equity };
+    });
+    const trades = results.flatMap(r => r.trades);
+    const wins = trades.filter(t => t.pnlSar > 0).length;
+    const net = (curve.at(-1).equitySar / capitalSar - 1) * 100;
+    const benchmarkReturn = (benchmark.at(-1).close / benchmark[start].open - 1) * 100;
+    return { period: { from: benchmark[start].timestamp, to: benchmark.at(-1).timestamp },
+      summary: { trades: trades.length, winRatePercent: trades.length ? round(wins / trades.length * 100) : null,
+        netReturnPercent: round(net), benchmarkReturnPercent: round(benchmarkReturn),
+        alphaPercentagePoints: round(net - benchmarkReturn), maxDrawdownPercent: round(drawdown),
+        transactionCostsSar: round(results.reduce((sum, r) => sum + r.summary.transactionCostsSar, 0)) },
+      stocks: results.map(r => ({ symbol: r.symbol, ...r.summary })), equityCurve: curve };
+  };
+  return { provenance, evaluationAllowed: false, resultType: 'synthetic_technical_check_not_investment_evidence',
+    allocation: 'equal_initial_capital_independent_sleeves', trainFraction: 0.7,
+    train: run(50, split), test: run(split, n) };
+}

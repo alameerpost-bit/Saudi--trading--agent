@@ -45,7 +45,7 @@ test('replays the production swing opportunity engine and reports gross/net perf
   assert.equal(result.assumptions.entry, 'next_session_open');
   assert.equal(result.assumptions.signal, 'completed_daily_bar_only');
   assert.equal(result.assumptions.intrabarTieBreak, 'stop_first');
-  assert.ok(result.trades.every(trade => trade.entryDate > result.period.from));
+  assert.ok(result.trades.every(trade => trade.entryDate >= result.period.from));
 });
 
 test('uses next-session open rather than the signal candle close as the simulated entry', () => {

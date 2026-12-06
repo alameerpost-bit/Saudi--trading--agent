@@ -3,8 +3,6 @@ import { assessOhlcvQuality, calculateSaudiPositionSize } from './safety.js';
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const round = value => Number(value.toFixed(2));
-const transactionRate = (commissionPercent, slippageBps) =>
-  commissionPercent / 100 + slippageBps / 10000;
 
 function timestampKey(candle) {
   const value = Date.parse(candle?.timestamp || candle?.time || '');
@@ -37,7 +35,7 @@ function validateSeries(candles, benchmarkCandles) {
 export function backtestSaudiTrendStrategy(input = {}) {
   const {
     symbol, candles, benchmarkCandles, capitalSar, riskPercent,
-    commissionPercent, slippageBps,
+    commissionPercent, slippageBps, evaluationStartIndex = 50,
     preferences = { style: 'swing', risk: 'balanced', minimumRiskReward: '2', liquidity: 'auto' }
   } = input;
 
@@ -50,11 +48,15 @@ export function backtestSaudiTrendStrategy(input = {}) {
       commissionPercent < 0 || slippageBps < 0) {
     throw new RangeError('Explicit capital, risk, commission and slippage assumptions are required.');
   }
+  if (!Number.isInteger(evaluationStartIndex) || evaluationStartIndex < 50 || evaluationStartIndex >= candles.length) {
+    throw new RangeError('Invalid evaluation start index; at least 50 warm-up bars required.');
+  }
   if (preferences?.style !== 'swing') {
     throw new TypeError('Historical daily backtesting currently supports the swing recommendation style only.');
   }
 
   const trades = [];
+  const equityCurve = [];
   let position = null;
   let equity = capitalSar;
   let grossPnlSar = 0;
@@ -93,7 +95,7 @@ export function backtestSaudiTrendStrategy(input = {}) {
 
   // The first possible decision uses 50 completed daily candles. Index i is
   // the execution session; its preceding candle (i - 1) generates the signal.
-  for (let i = 50; i < candles.length; i++) {
+  for (let i = evaluationStartIndex; i < candles.length; i++) {
     const candle = candles[i];
 
     if (position) {
@@ -101,9 +103,10 @@ export function backtestSaudiTrendStrategy(input = {}) {
       const targetHit = candle.high >= position.target;
       if (stopHit || targetHit) {
         // Conservative intraday ordering if both barriers occur in one bar.
-        closePosition(position, stopHit ? position.stop : position.target,
+        closePosition(position, stopHit ? Math.min(candle.open, position.stop) : position.target,
           candle.timestamp, stopHit ? 'stop_loss' : 'target');
         position = null;
+        recordEquity(candle, equity);
         continue;
       }
     } else {
@@ -143,7 +146,7 @@ export function backtestSaudiTrendStrategy(input = {}) {
           const signalEntry = signalCandle.close;
           const riskDistance = signalEntry - recommendation.stopLoss;
           const nominalEntry = candle.open;
-          if (riskDistance > 0 && nominalEntry > 0) {
+          if (riskDistance > 0 && nominalEntry > riskDistance) {
             // Preserve the engine's ATR/support-derived risk distance across
             // the overnight gap; do not pretend the close was executable.
             const stop = nominalEntry - riskDistance;
@@ -180,7 +183,8 @@ export function backtestSaudiTrendStrategy(input = {}) {
                 closePosition(position, stopHit ? stop : target, candle.timestamp,
                   stopHit ? 'stop_loss' : 'target');
                 position = null;
-                continue;
+                recordEquity(candle, equity);
+              continue;
               }
             }
           }
@@ -191,8 +195,13 @@ export function backtestSaudiTrendStrategy(input = {}) {
     const markToMarket = position
       ? equity + position.shares * (candle.close - position.nominalEntry) -
         position.entryCosts -
-        position.shares * candle.close * transactionRate(commissionPercent, slippageBps)
+        position.shares * candle.close * (slippageBps / 10000 + (1 - slippageBps / 10000) * commissionPercent / 100)
       : equity;
+    recordEquity(candle, markToMarket);
+  }
+
+  function recordEquity(candle, markToMarket) {
+    equityCurve.push({ timestamp: candle.timestamp, equitySar: markToMarket });
     peakEquity = Math.max(peakEquity, markToMarket);
     if (peakEquity > 0) {
       maxDrawdownPercent = Math.max(maxDrawdownPercent,
@@ -203,10 +212,12 @@ export function backtestSaudiTrendStrategy(input = {}) {
   if (position) {
     const last = candles.at(-1);
     closePosition(position, last.close, last.timestamp, 'end_of_test');
+    equityCurve.pop();
+    recordEquity(last, equity);
   }
 
   const benchmarkReturnPercent =
-    (benchmarkCandles.at(-1).close / benchmarkCandles[0].close - 1) * 100;
+    (benchmarkCandles.at(-1).close / benchmarkCandles[evaluationStartIndex].open - 1) * 100;
   const netReturnPercent = (equity / capitalSar - 1) * 100;
   const grossReturnPercent = ((capitalSar + grossPnlSar) / capitalSar - 1) * 100;
   const wins = trades.filter(trade => trade.pnlSar > 0);
@@ -236,7 +247,7 @@ export function backtestSaudiTrendStrategy(input = {}) {
     benchmark: 'TASI',
     resultType: 'historical_simulation_not_a_forecast',
     strategy: 'production_opportunity_engine_swing_replay',
-    period: { from: candles[0].timestamp, to: candles.at(-1).timestamp },
+    period: { from: candles[evaluationStartIndex].timestamp, to: candles.at(-1).timestamp },
     assumptions: {
       capitalSar,
       riskPercent,
@@ -249,6 +260,7 @@ export function backtestSaudiTrendStrategy(input = {}) {
       brokerFeesIncludedInRecommendationEngine: false
     },
     summary,
+    equityCurve,
     trades
   };
 }
