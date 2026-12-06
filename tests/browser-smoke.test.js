@@ -72,7 +72,7 @@ test('watchlist add/remove, stock details and topbar risk settings work',async()
  assert.equal((await page.locator('#detail-symbol').innerText()).trim(),'1120');
  await page.locator('#open-risk-settings').click();
  await page.locator('#capital').fill('5000');await page.locator('#risk').fill('1.5');
- assert.match(await page.locator('#risk-budget').innerText(),/75\\.00/);
+ assert.match(await page.locator('#risk-budget').innerText(),/75\.00/);
  await page.locator('#save-risk').click();
  assert.equal(await page.locator('#risk-modal').isVisible(),false);
  await page.locator('#watch-list tr').filter({hasText:'1120'}).getByRole('button',{name:'حذف'}).click();
