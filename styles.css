@@ -37,3 +37,29 @@ a{color:inherit;text-decoration:none}button,input{font:inherit}.topbar{height:70
 .risk-modal-close{width:34px;height:34px;border:1px solid var(--line);border-radius:9px;background:#172634;color:var(--text);font-size:22px;cursor:pointer}
 body.risk-modal-open{overflow:hidden}
 @media(max-width:760px){.topbar{padding:0 10px}.topbar-meta{gap:6px}.topbar-meta>span:not(.live-dot):not(.safety-pill){display:none}.topbar-risk-button{padding:6px 8px;font-size:9px}.risk-modal{padding:16px}.risk-modal .capital-grid{grid-template-columns:1fr}.risk-modal-heading h2{font-size:18px}}
+
+/* Compact recommendation section with an accessible details dialog. */
+.recommendation-title-button{display:inline-flex;align-items:center;gap:8px;padding:0;border:0;background:none;color:var(--text);text-align:right;cursor:pointer}
+.recommendation-title-button h2{margin:0;font-size:25px}
+.recommendation-title-button h2 span{display:inline-block;color:var(--gold);font-size:17px;transition:transform .18s ease}
+.recommendation-title-button:hover h2 span{transform:translate(2px,-2px)}
+.recommendation-title-button:focus-visible{outline:2px solid var(--gold);outline-offset:5px;border-radius:4px}
+.recommendation-summary{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.recommendation-summary b{font-size:13px}
+.recommendation-summary p{margin:5px 0 0;color:var(--muted);font-size:10px}
+.recommendation-modal{width:min(900px,100%)}
+.recommendation-modal-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.recommendation-detail-panel{min-width:0;background:#0c1722}
+.recommendation-detail-panel h3{margin:0 0 10px;font-size:13px}
+.recommendation-detail-panel>p{font-size:10px;line-height:1.7}
+.recommendation-rule-list{display:grid;gap:9px}
+.recommendation-rule{padding:10px;border:1px solid #ffffff14;border-radius:9px;background:#111f2b}
+.recommendation-rule>b{font-size:10px}
+.recommendation-rule>.toggle-state{float:left}
+.recommendation-rule p{clear:both;margin:7px 0 0;color:var(--muted);font-size:9px;line-height:1.7}
+.recommendation-requirements{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.recommendation-requirements span{padding:8px;border:1px solid #33495a;border-radius:8px;color:#bac8d3;font-size:9px;line-height:1.6}
+.recommendation-safety-note{margin-top:13px;padding:11px;border:1px solid #765c37;border-radius:9px;background:#2a2418;color:#e5d2a6;font-size:10px;line-height:1.8}
+.recommendation-modal-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px}
+.recommendation-modal-footer>span{color:var(--muted);font-size:9px}
+@media(max-width:760px){.recommendation-modal-grid{grid-template-columns:1fr}.recommendation-summary{align-items:flex-start;flex-direction:column}.recommendation-title-button h2{font-size:21px}}
