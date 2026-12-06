@@ -455,12 +455,12 @@ function normalizeProviderCandles(payload) {
     (root?.candles ?? root?.history ?? root?.prices ?? root?.items ?? root?.data);
   if (!Array.isArray(rows)) return [];
   return rows.map(row => ({
-    timestamp: row?.timestamp ?? row?.datetime ?? row?.date ?? row?.time ?? null,
-    open: firstFinite(row?.open, row?.o),
-    high: firstFinite(row?.high, row?.h),
-    low: firstFinite(row?.low, row?.l),
-    close: firstFinite(row?.close, row?.c),
-    volume: firstFinite(row?.volume, row?.v)
+    timestamp: row?.timestamp ?? row?.datetime ?? row?.ForTime ?? row?.forTime ?? row?.date ?? row?.time ?? null,
+    open: firstFinite(row?.open, row?.OpenValue, row?.o),
+    high: firstFinite(row?.high, row?.High, row?.h),
+    low: firstFinite(row?.low, row?.Low, row?.l),
+    close: firstFinite(row?.close, row?.Close, row?.closeValue, row?.c),
+    volume: firstFinite(row?.volume, row?.Volume, row?.v)
   }));
 }
 
@@ -557,7 +557,7 @@ app.post('/api/opportunities/analyze', async (req, res) => {
       const from = new Date(nowMs - 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
       const [identity, quotePayload, marketPayload, historyPayload] = await Promise.all([
         argaamGet(`/companies/by-symbol/${encodeURIComponent(symbol)}`, new URLSearchParams({ marketId: String(ARGAAM_TADAWUL_MARKET_ID) })),
-        argaamGet(`/companies/${encodeURIComponent(symbol)}/price`, argaamParams({})),
+        argaamGet(`/companies/${encodeURIComponent(symbol)}/price/intraday`, argaamParams({})),
         argaamGet(`/markets/${ARGAAM_TADAWUL_MARKET_ID}/data`, new URLSearchParams()),
         argaamGet(`/companies/${encodeURIComponent(symbol)}/price/history`, argaamParams({ from, to: today }))
       ]);
