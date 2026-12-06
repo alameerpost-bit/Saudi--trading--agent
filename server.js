@@ -5,8 +5,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { screenTadawulCompanies } from './src/saudi/screener.js';
+import { analyzeTechnicalOpportunity } from './src/saudi/opportunity-engine.js';
 import { normalizeArgaamFinancials } from './src/saudi/argaam-fundamentals.js';
 import { createFixedWindowRateLimiter, normalizeSahmkBaseUrl, safeProviderMessage } from './src/saudi/http-security.js';
+import { sahmkQuotaGuard } from './src/saudi/provider-quota.js';
+import { normalizeArgaamMarketCandidate, selectMarketSource } from './src/saudi/provider-arbitration.js';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -19,6 +22,7 @@ const SKILL_REGISTRY = JSON.parse(readFileSync(new URL('./skills/registry.json',
 
 const allowedOrigins = new Set([
   'https://alameerpost-bit.github.io',
+  'https://saudi-trading-agent-v2-preview.onrender.com',
   ...(ALLOWED_ORIGIN || '').split(',').map(s => s.trim()).filter(Boolean)
 ]);
 app.use(cors({ origin(origin, callback) {
@@ -67,6 +71,7 @@ app.post('/api/skills/screen', (req, res) => {
 });
 
 app.get('/api/health', (_req, res) => res.json({
+  sahmkQuota: sahmkQuotaGuard.getStatus(),
   ok: true,
   provider: 'SAHMK',
   apiKeyConfigured: Boolean(API_KEY),
@@ -78,7 +83,9 @@ app.get('/api/health', (_req, res) => res.json({
   serverTime: new Date().toISOString()
 }));
 
-async function providerGet(path) {
+let sahmkRequestQueue = Promise.resolve();
+
+async function performProviderGet(path) {
   if (!API_KEY) {
     const error = new Error('SAHMK_API_KEY is not configured on the server.');
     error.status = 503;
@@ -100,9 +107,20 @@ async function providerGet(path) {
   const body = await response.text();
   let parsed;
   try { parsed = body ? JSON.parse(body) : {}; } catch { parsed = null; }
+  const quota = sahmkQuotaGuard.recordResponse({
+    status: response.status,
+    body: parsed ?? body,
+    retryAfter: response.headers.get('retry-after')
+  });
+  if (quota.blocked) {
+    const error = new Error('SAHMK provider quota or rate limit reached.');
+    error.status = 429;
+    error.code = quota.reason;
+    error.retryAt = quota.retryAt;
+    throw error;
+  }
   if (!response.ok) {
-    const providerMessage = parsed?.error?.message || parsed?.message || `SAHMK returned HTTP ${response.status}`;
-    const error = new Error(String(providerMessage).slice(0, 220));
+    const error = new Error(`SAHMK returned HTTP ${response.status}`);
     error.status = response.status;
     throw error;
   }
@@ -110,7 +128,67 @@ async function providerGet(path) {
   return parsed;
 }
 
+// Serialize all Sahm requests. If one response exhausts the quota, queued
+// requests are rejected locally instead of continuing to consume the quota.
+function providerGet(path) {
+  const request = sahmkRequestQueue.then(() => {
+    const quota = sahmkQuotaGuard.getStatus();
+    if (quota.blocked) {
+      const error = new Error('SAHMK request blocked by provider quota guard.');
+      error.status = 429;
+      error.code = quota.reason;
+      error.retryAt = quota.retryAt;
+      throw error;
+    }
+    if (quota.recoveryProbeRequired && path !== '/market/summary/?index=TASI') {
+      const error = new Error('A single SAHMK health probe is required before normal requests resume.');
+      error.status = 503;
+      error.code = 'quota_recovery_probe_required';
+      throw error;
+    }
+    return performProviderGet(path);
+  });
+  sahmkRequestQueue = request.catch(() => undefined);
+  return request;
+}
+
+function sahmkQuotaPayload(error = null) {
+  const status = sahmkQuotaGuard.getStatus();
+  return {
+    error: status.reason || error?.code || 'sahmk_rate_limited',
+    provider: 'SAHMK',
+    providerStatus: error?.status || null,
+    retryAt: status.retryAt || error?.retryAt || null,
+    retryAfterSeconds: status.blocked ? Math.max(1, Math.ceil(status.remainingMs / 1000)) : null,
+    recoveryProbeRequired: status.recoveryProbeRequired,
+    message: status.reason === 'daily_quota_exhausted'
+      ? 'تم استنفاد الحصة اليومية لمزود سهمك. أوقف النظام الطلبات لمدة 24 ساعة من وقت الرصد، ثم يسمح بفحص صحي واحد قبل استئناف التحديث.'
+      : 'تم إيقاف طلبات سهمك مؤقتاً بسبب حد الطلبات. سيعيد النظام المحاولة بعد انتهاء فترة الانتظار.',
+    tradingEnabled: false
+  };
+}
+
+function sendSahmkError(res, error, fallbackError) {
+  if (error?.code === 'daily_quota_exhausted' || error?.code === 'provider_rate_limited' ||
+      sahmkQuotaGuard.getStatus().blocked) {
+    const payload = sahmkQuotaPayload(error);
+    res.set('Retry-After', String(payload.retryAfterSeconds || 60));
+    return res.status(429).json(payload);
+  }
+  const status = error.status === 503 ? 503 : error.status === 403 ? 403 : 502;
+  return res.status(status).json({
+    error: fallbackError,
+    providerStatus: error.status || null,
+    message: safeProviderMessage(error, 'SAHMK'),
+    tradingEnabled: false
+  });
+}
+
+app.get('/api/provider/quota', (_req, res) => res.json({ provider: 'SAHMK', ...sahmkQuotaGuard.getStatus(), tradingEnabled: false }));
+
 app.get('/api/health/provider', async (_req, res) => {
+  const quota = sahmkQuotaGuard.getStatus();
+  if (quota.blocked) return res.status(429).json(sahmkQuotaPayload());
   try {
     const data = await providerGet('/market/summary/?index=TASI');
     res.json({
@@ -123,6 +201,7 @@ app.get('/api/health/provider', async (_req, res) => {
       tradingEnabled: false
     });
   } catch (error) {
+    if (error?.code === 'daily_quota_exhausted' || error?.code === 'provider_rate_limited') return res.status(429).json({ ok: false, ...sahmkQuotaPayload(error) });
     res.status(error.status === 503 ? 503 : 502).json({
       ok: false,
       provider: 'SAHMK',
@@ -139,7 +218,7 @@ app.get('/api/market/summary', async (_req, res) => {
     const data = await providerGet('/market/summary/?index=TASI');
     res.json({ provider: 'SAHMK', retrievedAt: new Date().toISOString(), data });
   } catch (error) {
-    res.status(error.status === 503 ? 503 : 502).json({ error: 'market_data_unavailable', providerStatus: error.status || null, message: safeProviderMessage(error, 'SAHMK') });
+    sendSahmkError(res, error, 'market_data_unavailable');
   }
 });
 
@@ -150,7 +229,7 @@ app.get('/api/quote/:symbol', async (req, res) => {
     const data = await providerGet(`/quote/${encodeURIComponent(symbol)}/`);
     res.json({ provider: 'SAHMK', symbol, retrievedAt: new Date().toISOString(), data });
   } catch (error) {
-    res.status(error.status === 503 ? 503 : 502).json({ error: 'quote_unavailable', providerStatus: error.status || null, message: safeProviderMessage(error, 'SAHMK') });
+    sendSahmkError(res, error, 'quote_unavailable');
   }
 });
 
@@ -179,6 +258,9 @@ app.get('/api/history/:symbol', async (req, res) => {
     const data = await providerGet(`/historical/${encodeURIComponent(symbol)}/?${params.toString()}`);
     res.json({ provider: 'SAHMK', symbol, interval, from: from || null, to: to || null, retrievedAt: new Date().toISOString(), data });
   } catch (error) {
+    if (error?.code === 'daily_quota_exhausted' || error?.code === 'provider_rate_limited') {
+      return res.status(429).json(sahmkQuotaPayload(error));
+    }
     const planLimit = error.status === 403;
     res.status(planLimit ? 403 : (error.status === 503 ? 503 : 502)).json({
       error: planLimit ? 'historical_data_plan_required' : 'history_unavailable',
@@ -190,6 +272,16 @@ app.get('/api/history/:symbol', async (req, res) => {
   }
 });
 
+const ARGAAM_TADAWUL_MARKET_ID = 3;
+
+// Provider catalogue endpoint for verifying market IDs directly against Argaam.
+app.get('/api/argaam/markets', async (_req, res) => {
+  try {
+    const data = await argaamGet('/markets');
+    res.json({ provider: 'ARGAAM_SANDBOX', retrievedAt: new Date().toISOString(), data });
+  } catch (error) { argaamError(res, error); }
+});
+
 app.get('/api/argaam/companies', async (req, res) => {
   const page = Math.max(1, Math.min(1000, Number.parseInt(req.query.page || '1', 10) || 1));
   const pageSize = Math.max(1, Math.min(100, Number.parseInt(req.query.pageSize || '20', 10) || 20));
@@ -197,17 +289,17 @@ app.get('/api/argaam/companies', async (req, res) => {
     lang: '2',
     page: String(page),
     pageSize: String(pageSize),
-    marketIds: '1'
+    marketIds: String(ARGAAM_TADAWUL_MARKET_ID)
   });
   try {
     const data = await argaamGet('/companies', params);
-    res.json({ provider: 'ARGAAM_SANDBOX', marketId: 1, retrievedAt: new Date().toISOString(), page, pageSize, data });
+    res.json({ provider: 'ARGAAM_SANDBOX', marketId: ARGAAM_TADAWUL_MARKET_ID, retrievedAt: new Date().toISOString(), page, pageSize, data });
   } catch (error) { argaamError(res, error); }
 });
 
 
 function argaamParams(input, defaults = {}) {
-  const params = new URLSearchParams({ ...defaults, ...input, marketId: '1' });
+  const params = new URLSearchParams({ ...defaults, ...input, marketId: String(ARGAAM_TADAWUL_MARKET_ID) });
   return params;
 }
 
@@ -266,18 +358,18 @@ app.get('/api/argaam/company/:symbol', async (req, res) => {
   const symbol = validSymbol(req, res);
   if (!symbol) return;
   try {
-    const data = await argaamGet(`/companies/by-symbol/${encodeURIComponent(symbol)}`, new URLSearchParams({ marketId: '1' }));
-    res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: 1, retrievedAt: new Date().toISOString(), data });
+    const data = await argaamGet(`/companies/by-symbol/${encodeURIComponent(symbol)}`, new URLSearchParams({ marketId: String(ARGAAM_TADAWUL_MARKET_ID) }));
+    res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: ARGAAM_TADAWUL_MARKET_ID, retrievedAt: new Date().toISOString(), data });
   } catch (error) { argaamError(res, error); }
 });
 
-// Read-only Argaam Sandbox endpoints. marketId=1 is always explicit for Tadawul.
+// Read-only Argaam Sandbox endpoints. MarketID=3 identifies TASI in Argaam's market catalogue.
 app.get('/api/argaam/quote/:symbol', async (req, res) => {
   const symbol = validSymbol(req, res);
   if (!symbol) return;
   try {
     const data = await argaamGet(`/companies/${encodeURIComponent(symbol)}/price`, argaamParams({}));
-    res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: 1, retrievedAt: new Date().toISOString(), data });
+    res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: ARGAAM_TADAWUL_MARKET_ID, retrievedAt: new Date().toISOString(), data });
   } catch (error) { argaamError(res, error); }
 });
 
@@ -286,7 +378,7 @@ app.get('/api/argaam/quote/:symbol/intraday', async (req, res) => {
   if (!symbol) return;
   try {
     const data = await argaamGet(`/companies/${encodeURIComponent(symbol)}/price/intraday`, argaamParams({}));
-    res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: 1, retrievedAt: new Date().toISOString(), data });
+    res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: ARGAAM_TADAWUL_MARKET_ID, retrievedAt: new Date().toISOString(), data });
   } catch (error) { argaamError(res, error); }
 });
 
@@ -301,14 +393,14 @@ app.get('/api/argaam/quote/:symbol/history', async (req, res) => {
   try {
     const params = argaamParams({ from, to });
     const data = await argaamGet(`/companies/${encodeURIComponent(symbol)}/price/history`, params);
-    res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: 1, from, to, retrievedAt: new Date().toISOString(), data });
+    res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: ARGAAM_TADAWUL_MARKET_ID, from, to, retrievedAt: new Date().toISOString(), data });
   } catch (error) { argaamError(res, error); }
 });
 
 app.get('/api/argaam/market/summary', async (_req, res) => {
   try {
-    const data = await argaamGet('/markets/1/data', new URLSearchParams());
-    res.json({ provider: 'ARGAAM_SANDBOX', marketId: 1, retrievedAt: new Date().toISOString(), data });
+    const data = await argaamGet(`/markets/${ARGAAM_TADAWUL_MARKET_ID}/data`, new URLSearchParams());
+    res.json({ provider: 'ARGAAM_SANDBOX', marketId: ARGAAM_TADAWUL_MARKET_ID, retrievedAt: new Date().toISOString(), data });
   } catch (error) { argaamError(res, error); }
 });
 
@@ -322,7 +414,7 @@ app.get('/api/argaam/fundamentals/:symbol', async (req, res) => {
     return res.status(400).json({ error: 'invalid_period', message: 'period must be quarterly, annual, or auto.' });
   }
   try {
-    const params = new URLSearchParams({ marketId: '1', period });
+    const params = new URLSearchParams({ marketId: String(ARGAAM_TADAWUL_MARKET_ID), period });
     const data = await argaamGet(
       `/companies/${encodeURIComponent(symbol)}/financials`,
       params,
@@ -331,11 +423,11 @@ app.get('/api/argaam/fundamentals/:symbol', async (req, res) => {
     res.json({
       provider: 'ARGAAM_FUNDAMENTALS_SANDBOX',
       symbol,
-      marketId: 1,
+      marketId: ARGAAM_TADAWUL_MARKET_ID,
       period,
       retrievedAt: new Date().toISOString(),
       normalization: 'conservative_v1_with_quality_flags',
-      normalized: normalizeArgaamFinancials(data, { symbol, marketId: 1 }),
+      normalized: normalizeArgaamFinancials(data, { symbol, marketId: ARGAAM_TADAWUL_MARKET_ID }),
       data
     });
   } catch (error) {
@@ -346,6 +438,181 @@ app.get('/api/argaam/fundamentals/:symbol', async (req, res) => {
       message: safeProviderMessage(error, 'Argaam Fundamentals')
     });
   }
+});
+
+
+function firstFinite(...values) {
+  for (const value of values) {
+    const number = Number(value);
+    if (value !== null && value !== undefined && value !== '' && Number.isFinite(number)) return number;
+  }
+  return null;
+}
+
+function normalizeProviderCandles(payload) {
+  const root = payload?.data ?? payload;
+  const rows = Array.isArray(root) ? root :
+    (root?.candles ?? root?.history ?? root?.prices ?? root?.items ?? root?.data);
+  if (!Array.isArray(rows)) return [];
+  return rows.map(row => ({
+    timestamp: row?.timestamp ?? row?.datetime ?? row?.ForTime ?? row?.forTime ?? row?.date ?? row?.time ?? null,
+    open: firstFinite(row?.open, row?.OpenValue, row?.o),
+    high: firstFinite(row?.high, row?.High, row?.h),
+    low: firstFinite(row?.low, row?.Low, row?.l),
+    close: firstFinite(row?.close, row?.Close, row?.closeValue, row?.c),
+    volume: firstFinite(row?.volume, row?.Volume, row?.v)
+  }));
+}
+
+app.post('/api/opportunities/analyze', async (req, res) => {
+  const symbol = String(req.body?.symbol || '').trim();
+  if (!/^\d{4,5}$/.test(symbol)) return res.status(400).json({ error: 'invalid_symbol' });
+  const preferences = req.body?.preferences;
+  const riskSettings = req.body?.riskSettings;
+  if (!riskSettings || !Number.isFinite(riskSettings.capitalSar) ||
+      riskSettings.capitalSar <= 0 || !Number.isFinite(riskSettings.riskPercent) ||
+      riskSettings.riskPercent < 0.1 || riskSettings.riskPercent > 5) {
+    return res.status(400).json({ error: 'invalid_risk_settings', message: 'Valid capital and risk percentage are required.' });
+  }
+  const allowedPreferences = {
+    style: ['swing', 'scalp', 'invest', 'all'],
+    risk: ['conservative', 'balanced', 'high'],
+    minimumRiskReward: ['1.5', '2', '3'],
+    liquidity: ['auto', 'high', 'medium']
+  };
+  const suppliedPreferences = {
+    style: preferences?.style || 'swing',
+    risk: preferences?.risk || 'balanced',
+    minimumRiskReward: String(preferences?.minimumRiskReward || '2'),
+    liquidity: preferences?.liquidity || 'auto'
+  };
+  if (Object.entries(allowedPreferences).some(([key, values]) => !values.includes(suppliedPreferences[key]))) {
+    return res.status(400).json({ error: 'invalid_recommendation_preferences', tradingEnabled: false });
+  }
+  const commissionPercent = process.env.TRADING_COMMISSION_PERCENT === undefined ? NaN : Number(process.env.TRADING_COMMISSION_PERCENT);
+  const slippageBps = process.env.TRADING_SLIPPAGE_BPS === undefined ? NaN : Number(process.env.TRADING_SLIPPAGE_BPS);
+  if (!Number.isFinite(commissionPercent) || commissionPercent < 0 ||
+      !Number.isFinite(slippageBps) || slippageBps < 0) {
+    return res.status(503).json({
+      error: 'transaction_cost_model_not_configured',
+      message: 'Analysis is paused until verified commission and slippage assumptions are configured.',
+      tradingEnabled: false
+    });
+  }
+  const style = suppliedPreferences.style;
+  if (style === 'invest' || style === 'all') {
+    return res.status(422).json({
+      error: 'analysis_mode_not_ready',
+      message: style === 'invest'
+        ? 'Investment mode remains blocked until fundamentals are verified for automated scoring.'
+        : 'Multi-timeframe mode is not yet implemented.',
+      tradingEnabled: false
+    });
+  }
+  const interval = style === 'scalp' ? '5min' : '1d';
+  const limit = style === 'scalp' ? 250 : 180;
+  const nowMs = Date.now();
+  let sahmCandidate = null;
+  let quotaExhausted = false;
+  try {
+    const quoteResponse = await providerGet(`/quote/${encodeURIComponent(symbol)}/`);
+    const marketResponse = await providerGet('/market/summary/?index=TASI');
+    const historyResponse = await providerGet(`/historical/${encodeURIComponent(symbol)}/?interval=${interval}&limit=${limit}&offset=0`);
+    const quote = quoteResponse?.data ?? quoteResponse;
+    const market = marketResponse?.data ?? marketResponse;
+    sahmCandidate = {
+      provider: 'SAHMK', symbol,
+      quote: {
+        provider: 'SAHMK', symbol,
+        price: firstFinite(quote?.price, quote?.last_price, quote?.close),
+        isDelayed: quote?.is_delayed,
+        sourceTimestamp: quote?.updated_at ?? quote?.timestamp ?? quote?.time,
+        retrievedAt: new Date().toISOString()
+      },
+      market: {
+        provider: 'SAHMK',
+        isDelayed: market?.is_delayed,
+        timestamp: market?.timestamp ?? market?.updated_at,
+        changePercent: firstFinite(market?.index_change_percent, market?.change_percent)
+      },
+      candles: normalizeProviderCandles(historyResponse)
+    };
+  } catch (error) {
+    quotaExhausted = error?.code === 'daily_quota_exhausted' || error?.code === 'provider_rate_limited' || sahmkQuotaGuard.getStatus().blocked;
+    if (!quotaExhausted) {
+      const status = error.status === 503 ? 503 : error.status === 403 ? 403 : 502;
+      return res.status(status).json({
+        error: error.status === 403 ? 'historical_data_plan_required' : 'opportunity_analysis_unavailable',
+        providerStatus: error.status || null,
+        message: safeProviderMessage(error, 'SAHMK'),
+        tradingEnabled: false
+      });
+    }
+  }
+
+  let argaamCandidate = null;
+  if (quotaExhausted && ARGAAM_API_KEY) {
+    try {
+      const today = new Date(nowMs).toISOString().slice(0, 10);
+      const from = new Date(nowMs - 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const [identity, quotePayload, marketPayload, historyPayload] = await Promise.all([
+        argaamGet(`/companies/by-symbol/${encodeURIComponent(symbol)}`, new URLSearchParams({ marketId: String(ARGAAM_TADAWUL_MARKET_ID) })),
+        argaamGet(`/companies/${encodeURIComponent(symbol)}/price/intraday`, argaamParams({})),
+        argaamGet(`/markets/${ARGAAM_TADAWUL_MARKET_ID}/data`, new URLSearchParams()),
+        argaamGet(`/companies/${encodeURIComponent(symbol)}/price/history`, argaamParams({ from, to: today }))
+      ]);
+      argaamCandidate = normalizeArgaamMarketCandidate({
+        symbol, identity, quotePayload, marketPayload,
+        candles: normalizeProviderCandles(historyPayload),
+        retrievedAt: new Date().toISOString()
+      });
+    } catch {
+      argaamCandidate = null;
+    }
+  }
+
+  const selection = selectMarketSource({
+    sahm: sahmCandidate,
+    argaam: argaamCandidate,
+    symbol,
+    nowMs,
+    maxQuoteAgeMs: 60_000,
+    maxMarketAgeMs: 60_000
+  });
+  if (!selection.selected) {
+    return res.json({
+      symbol, market: 'Tadawul', currency: 'SAR',
+      resultType: 'advisory_analysis_only_no_order',
+      status: 'BLOCKED', eligible: false, recommendation: null,
+      reasons: ['no_verified_fresh_market_source', ...(selection.checks.SAHMK?.reasons || []).map(reason => 'sahmk_' + reason), ...(selection.checks.ARGAAM_SANDBOX?.reasons || []).map(reason => 'argaam_' + reason)],
+      source: null, sourceTimestamp: null,
+      sourceChecks: selection.checks,
+      quotaExhausted,
+      tradingEnabled: false,
+      userApprovalRequired: true,
+      analyzedAt: new Date(nowMs).toISOString()
+    });
+  }
+
+  const selected = selection.selected;
+  const result = analyzeTechnicalOpportunity({
+    symbol,
+    quote: selected.quote,
+    market: selected.market,
+    candles: selected.candles,
+    preferences: suppliedPreferences,
+    riskSettings,
+    transactionCosts: { commissionPercent, slippageBps }
+  }, { nowMs });
+  res.json({
+    provider: selection.provider,
+    interval,
+    retrievedAt: new Date().toISOString(),
+    sourceChecks: selection.checks,
+    fallbackUsed: selection.provider === 'ARGAAM_SANDBOX',
+    quotaExhausted,
+    ...result
+  });
 });
 
 export { app };
