@@ -6,7 +6,6 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { screenTadawulCompanies } from './src/saudi/screener.js';
 import { analyzeTechnicalOpportunity } from './src/saudi/opportunity-engine.js';
-import { backtestSaudiTrendStrategy } from './src/saudi/backtest.js';
 import { normalizeArgaamFinancials } from './src/saudi/argaam-fundamentals.js';
 import { createFixedWindowRateLimiter, normalizeSahmkBaseUrl, safeProviderMessage } from './src/saudi/http-security.js';
 
@@ -429,18 +428,6 @@ app.post('/api/opportunities/analyze', async (req, res) => {
       message: safeProviderMessage(error, 'SAHMK'),
       tradingEnabled: false
     });
-  }
-});
-
-app.post('/api/backtest', (req, res) => {
-  const { symbol, candles, benchmarkCandles, capitalSar, riskPercent, commissionPercent, slippageBps } = req.body || {};
-  try {
-    const result = backtestSaudiTrendStrategy({
-      symbol, candles, benchmarkCandles, capitalSar, riskPercent, commissionPercent, slippageBps
-    });
-    res.json({ ...result, tradingEnabled: false });
-  } catch (error) {
-    res.status(400).json({ error: 'invalid_backtest_request', message: error.message, tradingEnabled: false });
   }
 });
 
