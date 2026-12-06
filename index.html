@@ -36,8 +36,30 @@
 <article class="panel stat-panel"><span class="eyebrow">اتساع السوق</span><div class="breadth-row"><div><strong id="advancing">—</strong><small>مرتفع</small></div><div><strong id="declining">—</strong><small>منخفض</small></div><div><strong id="unchanged">—</strong><small>مستقر</small></div></div><div class="breadth-bar" role="img" aria-label="توزيع الأسهم المرتفعة والمنخفضة والمستقرة"><span id="breadth-advancing"></span><span id="breadth-declining"></span><span id="breadth-unchanged"></span></div><div class="stat-foot">اتساع السوق يوضح مشاركة الأسهم في الحركة، ولا يُستنتج من تغير تاسي.</div></article>
 
 </div>
-<div class="section-kicker"><span>حالة المنظومة</span><small>آخر محاولة: <span id="system-time">—</span></small></div>
-<div class="health-grid"><div class="health-item"><span class="health-icon">◉</span><div><b>مصدر الأسعار</b><small id="provider-health">جارٍ التحقق</small></div></div><div class="health-item"><span class="health-icon">◈</span><div><b>جودة البيانات</b><small id="quality-health">غير مكتملة</small></div></div><div class="health-item"><span class="health-icon">⊘</span><div><b>تنفيذ التداول</b><small>معطل — موافقة يدوية مطلوبة</small></div></div></div>
+<div class="system-ticker" role="region" aria-label="شريط حالة المنظومة">
+ <div class="system-ticker-label"><span class="system-live-dot"></span><b>حالة المنظومة</b></div>
+ <div class="system-ticker-window" dir="ltr"><div class="system-ticker-track">
+  <div class="system-ticker-group">
+   <span class="system-status-item" data-state="neutral"><b>اتصال الخادم</b><small id="provider-health">جارٍ التحقق</small></span>
+   <span class="system-status-separator">◆</span>
+   <span class="system-status-item" data-state="warning"><b>جودة البيانات</b><small id="quality-health">غير مكتملة</small></span>
+   <span class="system-status-separator">◆</span>
+   <span class="system-status-item" data-state="locked"><b>التداول الآلي</b><small>معطّل — موافقة يدوية مطلوبة</small></span>
+   <span class="system-status-separator">◆</span>
+   <span class="system-status-item" data-state="neutral"><b>آخر فحص</b><small id="system-time">—</small></span>
+  </div>
+  <div class="system-ticker-group" aria-hidden="true">
+   <span class="system-status-item" data-state="neutral"><b>اتصال الخادم</b><small id="provider-health-copy">جارٍ التحقق</small></span>
+   <span class="system-status-separator">◆</span>
+   <span class="system-status-item" data-state="warning"><b>جودة البيانات</b><small id="quality-health-copy">غير مكتملة</small></span>
+   <span class="system-status-separator">◆</span>
+   <span class="system-status-item" data-state="locked"><b>التداول الآلي</b><small>معطّل — موافقة يدوية مطلوبة</small></span>
+   <span class="system-status-separator">◆</span>
+   <span class="system-status-item" data-state="neutral"><b>آخر فحص</b><small id="system-time-copy">—</small></span>
+  </div>
+ </div></div>
+ <span class="system-ticker-direction" aria-hidden="true">←</span>
+</div>
 </section>
 <section id="opportunities" class="page-section">
 <div class="page-heading"><div><span class="eyebrow">AUTOMATED SCAN</span><h2>فرص الدخول</h2><p>يحلل النظام الفرص تلقائياً؛ لا حاجة لاختيار الأسهم يدوياً.</p></div><span class="status-chip warning">بوابة البيانات مفعّلة</span></div>
