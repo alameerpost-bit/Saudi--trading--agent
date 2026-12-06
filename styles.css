@@ -76,3 +76,19 @@ body.risk-modal-open{overflow:hidden}
 .preference-actions{display:flex;justify-content:flex-start;gap:8px;flex-wrap:wrap;margin-top:17px}
 #recommendation-preferences-status{min-height:30px;margin-top:10px;line-height:1.7}
 @media(max-width:760px){.preference-actions .btn{flex:1}}
+
+
+.opportunity-runner{margin-bottom:16px}
+.opportunity-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.opportunity-actions label{color:var(--muted);font-size:.9rem}
+.opportunity-actions select{min-width:150px;max-width:100%;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text)}
+.opportunity-actions button:disabled{opacity:.5;cursor:not-allowed}
+.opportunity-result{margin-top:14px;padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.opportunity-result[data-state="blocked"],.opportunity-result[data-state="none"]{border-color:var(--warning-border,var(--border))}
+.opportunity-result h4{margin:0 0 10px}
+.opportunity-result .result-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px}
+.opportunity-result .result-metric{padding:10px;border-radius:9px;background:var(--surface-raised,var(--surface))}
+.opportunity-result .result-metric small{display:block;color:var(--muted);margin-bottom:4px}
+.opportunity-result .result-metric b{font-variant-numeric:tabular-nums}
+.opportunity-result ul{margin:10px 0 0;padding-inline-start:22px;color:var(--muted)}
+@media(max-width:560px){.opportunity-actions{align-items:stretch;flex-direction:column}.opportunity-actions select,.opportunity-actions button{width:100%}}
