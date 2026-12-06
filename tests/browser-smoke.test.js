@@ -46,7 +46,10 @@ function mockProvider(page,{delayed=false}={}) {
 test('dashboard v2 loads all agreed sections and shows 11 disabled skills',async()=>{
  const page=await browser.newPage();const calls=await mockProvider(page);
  await page.goto(origin);await page.getByText('مهارة 11').waitFor();
- assert.equal(await page.locator('.nav-link').count(),7);
+ await page.locator('#risk-modal').waitFor({state:'visible'});
+ await page.locator('#save-risk').click();
+ assert.equal(await page.locator('#risk-modal').isVisible(),false);
+ assert.equal(await page.locator('.nav-link').count(),6);
  assert.equal(await page.locator('.skill-item').count(),11);
  assert.equal(await page.locator('.skill-state').count(),11);
  assert.equal((await page.locator('#ticker-tasi-value').innerText()).trim(),'10,800.50');
