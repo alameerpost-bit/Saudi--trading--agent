@@ -151,3 +151,12 @@ test('opportunity analysis is connected to saved preferences and the read-only A
   assert.match(backend, /tradingEnabled: false/);
   assert.doesNotMatch(frontend, /\/api\/(orders|trade|broker)/i);
 });
+
+test('Sahm quota guard is checked before market refresh and displayed as a hard stop', () => {
+  assert.match(backend, /app\.get\('\/api\/provider\/quota'/);
+  assert.match(backend, /sahmkRequestQueue/);
+  assert.match(backend, /daily_quota_exhausted/);
+  assert.match(frontend, /getJSON\("\/api\/provider\/quota"\)/);
+  assert.match(frontend, /الحصة اليومية مستنفدة/);
+  assert.match(frontend, /لا توجد توصيات دخول أثناء توقف المزود/);
+});
