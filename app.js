@@ -102,6 +102,7 @@ function closeRiskModal(){if(!hasSavedRisk)return;$("risk-modal").hidden=true;do
 function openRecommendationModal(){ $("recommendation-modal").hidden=false;document.body.classList.add("risk-modal-open");$("close-recommendation-controls").focus(); }
  function closeRecommendationModal(){ $("recommendation-modal").hidden=true;document.body.classList.remove("risk-modal-open");$("open-recommendation-controls").focus(); }
  $("open-recommendation-controls").addEventListener("click",openRecommendationModal);
+ $("open-recommendation-controls-nav").addEventListener("click",openRecommendationModal);
  $("open-recommendation-controls-secondary").addEventListener("click",openRecommendationModal);
  $("close-recommendation-controls").addEventListener("click",closeRecommendationModal);
  $("done-recommendation-controls").addEventListener("click",closeRecommendationModal);
