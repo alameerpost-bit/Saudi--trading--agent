@@ -63,3 +63,6 @@ body.risk-modal-open{overflow:hidden}
 .recommendation-modal-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px}
 .recommendation-modal-footer>span{color:var(--muted);font-size:9px}
 @media(max-width:760px){.recommendation-modal-grid{grid-template-columns:1fr}.recommendation-summary{align-items:flex-start;flex-direction:column}.recommendation-title-button h2{font-size:21px}}
+
+.nav-link.nav-action{width:100%;background:transparent;text-align:right;cursor:pointer}
+.nav-link.nav-action:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
