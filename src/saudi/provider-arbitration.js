@@ -45,6 +45,8 @@ export function normalizeArgaamMarketCandidate({ symbol, identity, quotePayload,
   const identityMarketId = numberValue(identity, ['marketId', 'marketID']);
   const quoteMarketId = numberValue(quotePayload, ['marketId', 'marketID']);
   const marketId = numberValue(marketPayload, ['marketId', 'marketID']);
+  const identityCompanyId = numberValue(identity, ['companyId', 'companyID']);
+  const quoteCompanyId = numberValue(quotePayload, ['companyId', 'companyID']);
   const price = numberValue(quotePayload, ['lastPrice', 'price', 'close', 'last']);
   const quoteTimestamp = dateValue(quotePayload, ['tradingDate', 'forDate', 'updatedAt', 'updated_at', 'timestamp', 'date', 'time']);
   const marketTimestamp = dateValue(marketPayload, ['tradingDate', 'forDate', 'updatedAt', 'updated_at', 'timestamp', 'date', 'time']);
@@ -52,8 +54,11 @@ export function normalizeArgaamMarketCandidate({ symbol, identity, quotePayload,
   const marketDelayedValue = firstValue(marketPayload, ['isDelayed', 'is_delayed', 'delayed']);
   const changePercent = numberValue(marketPayload, ['indexChangePercent', 'changePercent', 'change_percent', 'percentageChange']);
   const reasons = [];
-  if (identitySymbol !== normalizeSymbol(symbol) || quoteSymbol !== normalizeSymbol(symbol)) reasons.push('argaam_symbol_identity_mismatch');
-  if (identityMarketId !== 3 || quoteMarketId !== 3 || marketId !== 3) reasons.push('argaam_market_id_mismatch');
+  const quoteIdentityMatches = quoteSymbol
+    ? quoteSymbol === normalizeSymbol(symbol)
+    : identityCompanyId !== null && quoteCompanyId !== null && identityCompanyId === quoteCompanyId;
+  if (identitySymbol !== normalizeSymbol(symbol) || !quoteIdentityMatches) reasons.push('argaam_symbol_identity_mismatch');
+  if ([identityMarketId, quoteMarketId, marketId].some(value => value !== null && value !== 3)) reasons.push('argaam_market_id_mismatch');
   if (!finite(price) || price <= 0) reasons.push('argaam_quote_price_missing');
   if (delayedValue !== false) reasons.push('argaam_quote_delay_status_not_verified_false');
   if (marketDelayedValue !== false) reasons.push('argaam_tasi_delay_status_not_verified_false');
@@ -77,6 +82,9 @@ export function verifyMarketSource(candidate, { symbol, nowMs = Date.now(), maxQ
   const quote = candidate?.quote;
   const market = candidate?.market;
   if (!candidate || normalizeSymbol(candidate.symbol) !== normalizeSymbol(symbol)) reasons.push('source_symbol_mismatch');
+  if (candidate && candidate.quote?.provider !== candidate.provider) reasons.push('quote_provider_mismatch');
+  if (candidate && candidate.market?.provider !== candidate.provider) reasons.push('market_provider_mismatch');
+  if (candidate?.provider === 'ARGAAM_SANDBOX' && candidate.marketId !== 3) reasons.push('argaam_market_id_mismatch');
   if (!quote || normalizeSymbol(quote.symbol) !== normalizeSymbol(symbol)) reasons.push('quote_symbol_mismatch');
   if (!quote || quote.isDelayed !== false) reasons.push('quote_delayed_or_delay_status_unknown');
   if (!market || market.isDelayed !== false) reasons.push('tasi_delayed_or_delay_status_unknown');
