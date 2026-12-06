@@ -63,7 +63,7 @@ export function normalizeArgaamMarketCandidate({ symbol, identity, quotePayload,
   const delayedValue = firstValue(quoteRow, ['isDelayed', 'is_delayed', 'delayed']) ?? firstValue(quoteData, ['isDelayed', 'is_delayed', 'delayed']);
   const marketDelayedValue = firstValue(marketRow, ['isDelayed', 'is_delayed', 'delayed']);
   const changePercent = numberValue(marketRow, ['indexChangePercent', 'changePercent', 'change_percent', 'percentageChange']);
-  const reasons = [];
+  const reasons = ['argaam_sandbox_not_authoritative_for_live_recommendations'];
   const quoteIdentityMatches = quoteSymbol
     ? quoteSymbol === normalizeSymbol(symbol)
     : identityCompanyId !== null && quoteCompanyId !== null && identityCompanyId === quoteCompanyId;
