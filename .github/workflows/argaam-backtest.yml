@@ -74,5 +74,8 @@ jobs:
 
       # Second group runs as a separate bounded provider session.
 
-      - if: github.event_name == 'push' && github.event.head_commit.message == 'Retry complementary historical evaluation with failed symbol first' && github.run_attempt == 1
-        run: node scripts/argaam-private-evaluation.js complementary-all
+      - if: github.event_name == 'push' && github.event.head_commit.message == 'Replay complementary skills first bounded group' && github.run_attempt == 1
+        run: node scripts/argaam-private-evaluation.js complementary-original
+
+      - if: github.event_name == 'push' && github.event.head_commit.message == 'Replay complementary skills second bounded group' && github.run_attempt == 1
+        run: node scripts/argaam-private-evaluation.js complementary-alternate
