@@ -302,6 +302,8 @@ app.get('/api/history/:symbol', async (req, res) => {
 });
 
 const ARGAAM_TADAWUL_MARKET_ID = 1;
+// Historical benchmark only; other live routes are outside this backtest correction.
+const ARGAAM_HISTORY_MARKET_ID = 3;
 
 // Provider catalogue endpoint for verifying market IDs directly against Argaam.
 app.get('/api/argaam/markets', async (_req, res) => {
@@ -480,12 +482,12 @@ app.get('/api/argaam/market/history', async (req, res) => {
   try {
     const params = new URLSearchParams({ from, to });
     const data = await argaamGet(
-      `/markets/${ARGAAM_TADAWUL_MARKET_ID}/data/history`,
+      `/markets/${ARGAAM_HISTORY_MARKET_ID}/data/history`,
       params
     );
     res.json({
       provider: 'ARGAAM_SANDBOX',
-      marketId: ARGAAM_TADAWUL_MARKET_ID,
+      marketId: ARGAAM_HISTORY_MARKET_ID,
       benchmark: 'TASI',
       from,
       to,
