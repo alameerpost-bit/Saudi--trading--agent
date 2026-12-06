@@ -116,12 +116,6 @@ $("save-risk").addEventListener("click",()=>{
  updateRiskBudget();$("risk-modal-description").textContent="تم حفظ الإعدادات. يمكنك تعديلها في أي وقت من أيقونة رأس المال والمخاطر في الشريط العلوي.";closeRiskModal();
 });
 document.querySelectorAll(".nav-link").forEach(link=>link.addEventListener("click",()=>{document.querySelectorAll(".nav-link").forEach(item=>item.classList.remove("active"));link.classList.add("active");}));
-async function loadSkills(){
- const host=$("skills-list");if(!host)return;
- try{const response=await fetch(API_BASE+"/api/skills",{cache:"no-store"});if(!response.ok)throw new Error("HTTP "+response.status);const data=await response.json();host.replaceChildren();
-  for(const skill of data.skills||[]){const item=document.createElement("article");item.className="skill-item";const title=document.createElement("strong");title.textContent=skill.nameAr||skill.id;const id=document.createElement("small");id.textContent=skill.id;const purpose=document.createElement("p");purpose.textContent=skill.purpose||"";const state=document.createElement("span");state.className="skill-state";state.textContent="غير مفعّلة — بانتظار التكييف";const note=document.createElement("p");note.className="muted";note.textContent=skill.notes||"";item.append(title,id,purpose,state,note);host.append(item);}
- }catch(error){host.textContent="تعذر تحميل سجل المهارات: "+error.message;}
-}
-updateRiskBudget();renderWatchlist();refreshData();loadSkills();
+updateRiskBudget();renderWatchlist();refreshData();
 if(!hasSavedRisk)openRiskModal(true);
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))addEventListener("load",()=>navigator.serviceWorker.register("./service-worker.js").catch(()=>{}));
