@@ -6,7 +6,7 @@ const nowMs = Date.parse('2026-12-06T10:00:00.000Z');
 const candles = Array.from({ length: 60 }, (_, i) => ({ timestamp: new Date(nowMs - (60 - i) * 86400000).toISOString(), open: 10, high: 11, low: 9, close: 10 + i / 100, volume: 100000 }));
 function candidate(provider, timestamp = '2026-12-06T09:59:30.000Z') {
   return {
-    provider, symbol: '2222', marketId: provider === 'ARGAAM_SANDBOX' ? 1 : undefined,
+    provider, symbol: '2222', marketId: provider.startsWith('ARGAAM_') ? 1 : undefined,
     quote: { provider, symbol: '2222', price: 25, isDelayed: false, sourceTimestamp: timestamp },
     market: { provider, isDelayed: false, timestamp, changePercent: 0.4 },
     candles
@@ -24,6 +24,13 @@ test('Argaam Sandbox is never selected for live opportunity recommendations', ()
   assert.equal(result.provider, null);
   assert.equal(result.selected, null);
   assert.ok(result.checks.ARGAAM_SANDBOX.reasons.includes('argaam_sandbox_not_authoritative_for_live_recommendations'));
+});
+
+test('verified Argaam Production can serve as fallback when Sahm is unavailable', () => {
+  const result = selectMarketSource({ sahm: null, argaam: candidate('ARGAAM_PRODUCTION'), symbol: '2222', nowMs });
+  assert.equal(result.provider, 'ARGAAM_PRODUCTION');
+  assert.equal(result.selected.provider, 'ARGAAM_PRODUCTION');
+  assert.equal(result.checks.ARGAAM_PRODUCTION.eligible, true);
 });
 
 test('stale Argaam sandbox quote and TASI context are rejected', () => {
