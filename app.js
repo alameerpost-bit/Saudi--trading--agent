@@ -126,7 +126,7 @@ function renderWatchlist(){
 
 function refreshOpportunitySymbols(){
  const button=$("run-opportunity-analysis");
- if(button)button.disabled=!hasSavedRisk;
+ if(button)button.disabled=true;
 }
 function renderOpportunityResult(result){
  const box=$("opportunity-result");box.replaceChildren();box.hidden=false;
