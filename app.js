@@ -125,11 +125,8 @@ function renderWatchlist(){
 }
 
 function refreshOpportunitySymbols(){
- const select=$("opportunity-symbol");if(!select)return;
- const current=select.value;select.replaceChildren();
- for(const symbol of symbols){const option=document.createElement("option");option.value=symbol;option.textContent=symbol;select.append(option);}
- if(symbols.includes(current))select.value=current;
- const button=$("run-opportunity-analysis");if(button)button.disabled=!hasSavedRisk||symbols.length===0;
+ const button=$("run-opportunity-analysis");
+ if(button)button.disabled=!hasSavedRisk||symbols.length===0;
 }
 function renderOpportunityResult(result){
  const box=$("opportunity-result");box.replaceChildren();box.hidden=false;
