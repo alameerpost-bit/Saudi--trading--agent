@@ -40,19 +40,29 @@ function normalizeSymbol(value) {
 }
 
 export function normalizeArgaamMarketCandidate({ symbol, identity, quotePayload, marketPayload, candles, retrievedAt }) {
-  const identitySymbol = normalizeSymbol(firstValue(identity, ['stockSymbol', 'symbol', 'ticker', 'code']));
-  const quoteSymbol = normalizeSymbol(firstValue(quotePayload, ['stockSymbol', 'symbol', 'ticker']));
-  const identityMarketId = numberValue(identity, ['marketId', 'marketID']);
-  const quoteMarketId = numberValue(quotePayload, ['marketId', 'marketID']);
-  const marketId = numberValue(marketPayload, ['marketId', 'marketID']);
-  const identityCompanyId = numberValue(identity, ['companyId', 'companyID']);
-  const quoteCompanyId = numberValue(quotePayload, ['companyId', 'companyID']);
-  const price = numberValue(quotePayload, ['lastPrice', 'price', 'close', 'last']);
-  const quoteTimestamp = dateValue(quotePayload, ['tradingDate', 'forDate', 'updatedAt', 'updated_at', 'timestamp', 'date', 'time']);
-  const marketTimestamp = dateValue(marketPayload, ['tradingDate', 'forDate', 'updatedAt', 'updated_at', 'timestamp', 'date', 'time']);
-  const delayedValue = firstValue(quotePayload, ['isDelayed', 'is_delayed', 'delayed']);
-  const marketDelayedValue = firstValue(marketPayload, ['isDelayed', 'is_delayed', 'delayed']);
-  const changePercent = numberValue(marketPayload, ['indexChangePercent', 'changePercent', 'change_percent', 'percentageChange']);
+  const identityData = identity?.data ?? identity;
+  const quoteData = quotePayload?.data ?? quotePayload;
+  const marketData = marketPayload?.data ?? marketPayload;
+  const quoteRows = Array.isArray(quoteData?.companyPrices) ? quoteData.companyPrices :
+    (Array.isArray(quoteData?.price) ? quoteData.price : []);
+  const quoteRow = quoteRows.at(-1) ?? quoteData;
+  const marketRows = Array.isArray(marketData?.data) ? marketData.data : [];
+  const marketRow = marketRows[0] ?? marketData;
+  const identitySymbol = normalizeSymbol(firstValue(identityData, ['stockSymbol', 'symbol', 'ticker', 'code']));
+  const quoteSymbol = normalizeSymbol(firstValue(quoteData, ['stockSymbol', 'symbol', 'ticker']));
+  const identityMarketId = numberValue(identityData, ['marketId', 'marketID']);
+  const quoteMarketId = numberValue(quoteData, ['marketId', 'marketID']);
+  const marketId = numberValue(marketData, ['marketId', 'marketID']);
+  const identityCompanyId = numberValue(identityData, ['companyId', 'companyID']);
+  const quoteCompanyId = numberValue(quoteData, ['companyId', 'companyID']);
+  const price = numberValue(quoteRow, ['lastPrice', 'price', 'close', 'Close', 'closeValue', 'last']);
+  // Use the provider's actual last intraday bar timestamp, never the API envelope timestamp.
+  const quoteTimestamp = dateValue(quoteRow, ['ForTime', 'forTime', 'timestamp', 'datetime', 'updatedAt', 'updated_at', 'tradingDate', 'forDate', 'date', 'time']);
+  // Market freshness is based on the underlying TASI market row, not response retrieval time.
+  const marketTimestamp = dateValue(marketRow, ['tradingDate', 'forDate', 'updatedAt', 'updated_at', 'timestamp', 'date', 'time']);
+  const delayedValue = firstValue(quoteRow, ['isDelayed', 'is_delayed', 'delayed']) ?? firstValue(quoteData, ['isDelayed', 'is_delayed', 'delayed']);
+  const marketDelayedValue = firstValue(marketRow, ['isDelayed', 'is_delayed', 'delayed']);
+  const changePercent = numberValue(marketRow, ['indexChangePercent', 'changePercent', 'change_percent', 'percentageChange']);
   const reasons = [];
   const quoteIdentityMatches = quoteSymbol
     ? quoteSymbol === normalizeSymbol(symbol)
