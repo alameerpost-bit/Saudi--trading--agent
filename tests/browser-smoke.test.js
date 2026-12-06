@@ -174,7 +174,7 @@ test('dashboard stops before market requests when Sahm daily quota is exhausted'
  await page.locator('#save-risk').click();
  await page.getByText('تم إيقاف طلبات سهمك تلقائياً',{exact:true}).waitFor();
  assert.deepEqual(calls.map(call=>call.path),['/api/provider/quota']);
- assert.match(await page.locator('#data-status-description').innerText(),/لن يرسل النظام أي طلبات إضافية/);
+ assert.match(await page.locator('#data-status-detail').innerText(),/لن يرسل النظام أي طلبات إضافية/);
  await page.close();
 });
 
