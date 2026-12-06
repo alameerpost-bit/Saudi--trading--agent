@@ -160,3 +160,10 @@ test('Sahm quota guard is checked before market refresh and displayed as a hard 
   assert.match(frontend, /الحصة اليومية مستنفدة/);
   assert.match(frontend, /لا توجد توصيات دخول أثناء توقف المزود/);
 });
+
+test('quota recovery requires a full cooldown and one successful provider health probe', () => {
+  assert.match(backend, /recoveryProbeRequired/);
+  assert.match(backend, /quota\.recoveryProbeRequired && path !== '\/market\/summary\/\?index=TASI'/);
+  assert.match(frontend, /getJSON\("\/api\/health\/provider"\)/);
+  assert.match(frontend, /if\(quota\.recoveryProbeRequired\)/);
+});
