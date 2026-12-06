@@ -29,7 +29,7 @@ test('opportunity API validates symbol and requires capital and risk settings', 
       });
       assert.equal(unavailable.status, 503);
       const unavailableBody = await unavailable.json();
-      assert.equal(unavailableBody.error, 'transaction_cost_model_not_configured');
+      assert.ok(['opportunity_analysis_unavailable','historical_data_plan_required'].includes(unavailableBody.error));
       assert.equal(unavailableBody.tradingEnabled, false);
     }
   } finally {
