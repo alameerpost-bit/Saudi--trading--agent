@@ -49,7 +49,7 @@ test('dashboard v2 loads all agreed sections and shows 11 disabled skills',async
  assert.equal(await page.locator('.nav-link').count(),7);
  assert.equal(await page.locator('.skill-item').count(),11);
  assert.equal(await page.locator('.skill-state').count(),11);
- assert.equal((await page.locator('#tasi-value').innerText()).trim(),'10,800.50');
+ assert.equal((await page.locator('#ticker-tasi-value').innerText()).trim(),'10,800.50');
  assert.match(await page.locator('#data-status-title').innerText(),/التوصيات ما زالت محجوبة/);
  assert.match(await page.locator('#opportunities-title').innerText(),/لا توجد فرص دخول/);
  assert.ok(calls.every(call=>call.method==='GET'));
@@ -78,6 +78,6 @@ test('delayed market data is visibly blocked and never creates an entry signal',
  await page.goto(origin);await page.getByText('مهارة 11').waitFor();
  await page.waitForFunction(()=>document.querySelector('#data-status-title')?.textContent==='البيانات متأخرة');
  assert.match(await page.locator('#quality-health').innerText(),/محجوبة/);
- assert.equal((await page.locator('#ready-opportunities').innerText()).trim(),'0');
+ assert.match(await page.locator('#opportunities-title').innerText(),/لا توجد فرص دخول مؤكدة/);
  await page.close();
 });
