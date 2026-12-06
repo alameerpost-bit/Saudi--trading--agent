@@ -12,8 +12,8 @@
 <div class="app-shell">
 <aside class="sidebar"><div class="sidebar-label">مساحة العمل</div><nav aria-label="التنقل الرئيسي">
 <a class="nav-link active" href="#dashboard"><span>◫</span> لوحة السوق</a>
-<a class="nav-link" href="#opportunities"><span>⌁</span> فرص الدخول <em id="opportunity-count">0</em></a>
 <a class="nav-link" href="#stocks"><span>▤</span> الأسهم والمراقبة</a>
+<a class="nav-link" href="#opportunities"><span>⌁</span> فرص الدخول <em id="opportunity-count">0</em></a>
 <button class="nav-link nav-action" id="open-recommendation-controls-nav" type="button" aria-haspopup="dialog" aria-controls="recommendation-modal"><span>◎</span> ضوابط التوصيات</button>
 <a class="nav-link" href="#broker"><span>▣</span> الوسيط المالي</a>
 </nav><div class="sidebar-foot"><span class="muted">إصدار الواجهة</span><b>02.00 · Preview</b><span class="muted">الأسعار من مزود البيانات عند توفرها فقط.</span></div></aside>
@@ -61,6 +61,12 @@
 </div>
 
 </section>
+<section id="stocks" class="page-section">
+<div class="page-heading"><div><span class="eyebrow">WATCHLIST & EQUITIES</span><h2>الأسهم والمراقبة</h2><p>تابع الرموز، وافتح تفاصيل السهم لمراجعة آخر قراءة متاحة.</p></div></div>
+<div class="panel"><div class="panel-toolbar"><div><h3>قائمة المراقبة</h3><small>تُحفظ القائمة على هذا الجهاز.</small></div><form id="watch-form" class="add-symbol"><input id="symbol" inputmode="numeric" maxlength="5" placeholder="رمز السهم" aria-label="رمز السهم" required><button class="btn btn-primary">إضافة سهم</button></form></div>
+<div class="table-wrap"><table><thead><tr><th>الشركة / الرمز</th><th>آخر سعر</th><th>التغير</th><th>حالة البيانات</th><th>التفاصيل</th><th></th></tr></thead><tbody id="watch-list"></tbody></table></div></div>
+<div class="panel stock-detail" id="stock-detail"><div class="detail-placeholder"><span class="empty-icon small">▤</span><div><b>تفاصيل السهم</b><p>اختر سهماً من القائمة لعرض قراءته وتوقيت المصدر. الرسم التاريخي سيظهر بعد ربط بيانات تاريخية والتحقق من بنيتها؛ لن نرسم بيانات وهمية.</p></div></div><div id="stock-detail-content" hidden><div class="detail-heading"><div><span class="eyebrow">STOCK SNAPSHOT</span><h3 id="detail-symbol">—</h3></div><span class="status-chip" id="detail-state">—</span></div><div class="detail-metrics"><div><small>آخر سعر</small><b id="detail-price">—</b></div><div><small>التغير</small><b id="detail-change">—</b></div><div><small>توقيت المصدر</small><b id="detail-time">—</b></div></div><p class="muted" id="detail-source">المصدر: —</p><div class="chart-placeholder"><span>▥</span><b>الرسم البياني التاريخي</b><small>غير متاح في هذه المعاينة حتى توثيق مخطط بيانات التاريخ من المزود.</small></div></div></div>
+</section>
 <section id="opportunities" class="page-section">
 <div class="page-heading"><div><span class="eyebrow">AUTOMATED SCAN</span><h2>فرص الدخول</h2><p>يحلل النظام الفرص تلقائياً؛ لا حاجة لاختيار الأسهم يدوياً.</p></div><span class="status-chip warning">بوابة البيانات مفعّلة</span></div>
 <div class="panel opportunity-runner">
@@ -70,12 +76,6 @@
 <div id="opportunity-result" class="opportunity-result" hidden></div>
 </div>
 <div class="empty-state panel"><div class="empty-icon">⌁</div><h3 id="opportunities-title">لا توجد فرص دخول مؤكدة حالياً</h3><p id="opportunities-reason">لن نعرض أسعار دخول أو أهدافاً تقديرية قبل توفر بيانات سوق حديثة ومتحقق منها، ونتائج التحليل الفني واختبارات المخاطر.</p><div class="empty-meta"><span>مصدر موثق</span><span>·</span><span>توقيت حديث</span><span>·</span><span>وقف خسارة وهدف</span><span>·</span><span>حجم مركز محسوب</span></div></div>
-</section>
-<section id="stocks" class="page-section">
-<div class="page-heading"><div><span class="eyebrow">WATCHLIST & EQUITIES</span><h2>الأسهم والمراقبة</h2><p>تابع الرموز، وافتح تفاصيل السهم لمراجعة آخر قراءة متاحة.</p></div></div>
-<div class="panel"><div class="panel-toolbar"><div><h3>قائمة المراقبة</h3><small>تُحفظ القائمة على هذا الجهاز.</small></div><form id="watch-form" class="add-symbol"><input id="symbol" inputmode="numeric" maxlength="5" placeholder="رمز السهم" aria-label="رمز السهم" required><button class="btn btn-primary">إضافة سهم</button></form></div>
-<div class="table-wrap"><table><thead><tr><th>الشركة / الرمز</th><th>آخر سعر</th><th>التغير</th><th>حالة البيانات</th><th>التفاصيل</th><th></th></tr></thead><tbody id="watch-list"></tbody></table></div></div>
-<div class="panel stock-detail" id="stock-detail"><div class="detail-placeholder"><span class="empty-icon small">▤</span><div><b>تفاصيل السهم</b><p>اختر سهماً من القائمة لعرض قراءته وتوقيت المصدر. الرسم التاريخي سيظهر بعد ربط بيانات تاريخية والتحقق من بنيتها؛ لن نرسم بيانات وهمية.</p></div></div><div id="stock-detail-content" hidden><div class="detail-heading"><div><span class="eyebrow">STOCK SNAPSHOT</span><h3 id="detail-symbol">—</h3></div><span class="status-chip" id="detail-state">—</span></div><div class="detail-metrics"><div><small>آخر سعر</small><b id="detail-price">—</b></div><div><small>التغير</small><b id="detail-change">—</b></div><div><small>توقيت المصدر</small><b id="detail-time">—</b></div></div><p class="muted" id="detail-source">المصدر: —</p><div class="chart-placeholder"><span>▥</span><b>الرسم البياني التاريخي</b><small>غير متاح في هذه المعاينة حتى توثيق مخطط بيانات التاريخ من المزود.</small></div></div></div>
 </section>
 <div class="risk-modal-backdrop" id="recommendation-modal" hidden><section class="risk-modal recommendation-modal panel" role="dialog" aria-modal="true" aria-labelledby="recommendation-modal-title" aria-describedby="recommendation-modal-description"><div class="risk-modal-heading"><div><span class="eyebrow">RECOMMENDATION GOVERNANCE</span><h2 id="recommendation-modal-title">ضوابط التوصيات ومتطلبات البطاقة</h2></div><button class="risk-modal-close" id="close-recommendation-controls" type="button" aria-label="إغلاق نافذة ضوابط التوصيات">×</button></div><p id="recommendation-modal-description" class="muted">هذه المعايير تحكم أهلية التوصية للعرض. لا يمكن تجاوز بوابة جودة البيانات أو تحويل التوصية إلى أمر تداول تلقائي.</p>
 <div class="recommendation-modal-grid">
