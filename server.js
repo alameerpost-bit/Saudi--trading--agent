@@ -384,7 +384,41 @@ app.post('/api/opportunities/analyze', async (req, res) => {
       riskSettings.riskPercent < 0.1 || riskSettings.riskPercent > 5) {
     return res.status(400).json({ error: 'invalid_risk_settings', message: 'Valid capital and risk percentage are required.' });
   }
-  const style = preferences?.style || 'swing';
+  const allowedPreferences = {
+    style: ['swing', 'scalp', 'invest', 'all'],
+    risk: ['conservative', 'balanced', 'high'],
+    minimumRiskReward: ['1.5', '2', '3'],
+    liquidity: ['auto', 'high', 'medium']
+  };
+  const suppliedPreferences = {
+    style: preferences?.style || 'swing',
+    risk: preferences?.risk || 'balanced',
+    minimumRiskReward: String(preferences?.minimumRiskReward || '2'),
+    liquidity: preferences?.liquidity || 'auto'
+  };
+  if (Object.entries(allowedPreferences).some(([key, values]) => !values.includes(suppliedPreferences[key]))) {
+    return res.status(400).json({ error: 'invalid_recommendation_preferences', tradingEnabled: false });
+  }
+  const commissionPercent = process.env.TRADING_COMMISSION_PERCENT === undefined ? NaN : Number(process.env.TRADING_COMMISSION_PERCENT);
+  const slippageBps = process.env.TRADING_SLIPPAGE_BPS === undefined ? NaN : Number(process.env.TRADING_SLIPPAGE_BPS);
+  if (!Number.isFinite(commissionPercent) || commissionPercent < 0 ||
+      !Number.isFinite(slippageBps) || slippageBps < 0) {
+    return res.status(503).json({
+      error: 'transaction_cost_model_not_configured',
+      message: 'Analysis is paused until verified commission and slippage assumptions are configured.',
+      tradingEnabled: false
+    });
+  }
+  const style = suppliedPreferences.style;
+  if (style === 'invest' || style === 'all') {
+    return res.status(422).json({
+      error: 'analysis_mode_not_ready',
+      message: style === 'invest'
+        ? 'Investment mode remains blocked until fundamentals are verified for automated scoring.'
+        : 'Multi-timeframe mode is not yet implemented.',
+      tradingEnabled: false
+    });
+  }
   const interval = style === 'scalp' ? '5min' : '1d';
   const limit = style === 'invest' ? 500 : style === 'scalp' ? 250 : 180;
   try {
@@ -414,10 +448,7 @@ app.post('/api/opportunities/analyze', async (req, res) => {
       candles,
       preferences,
       riskSettings,
-      transactionCosts: {
-        commissionPercent: process.env.TRADING_COMMISSION_PERCENT === undefined ? NaN : Number(process.env.TRADING_COMMISSION_PERCENT),
-        slippageBps: process.env.TRADING_SLIPPAGE_BPS === undefined ? NaN : Number(process.env.TRADING_SLIPPAGE_BPS)
-      }
+      transactionCosts: { commissionPercent, slippageBps }
     });
     res.json({ provider: 'SAHMK', interval, retrievedAt: new Date().toISOString(), ...result });
   } catch (error) {
