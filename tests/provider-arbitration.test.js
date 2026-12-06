@@ -6,7 +6,7 @@ const nowMs = Date.parse('2026-12-06T10:00:00.000Z');
 const candles = Array.from({ length: 60 }, (_, i) => ({ timestamp: new Date(nowMs - (60 - i) * 86400000).toISOString(), open: 10, high: 11, low: 9, close: 10 + i / 100, volume: 100000 }));
 function candidate(provider, timestamp = '2026-12-06T09:59:30.000Z') {
   return {
-    provider, symbol: '2222',
+    provider, symbol: '2222', marketId: provider === 'ARGAAM_SANDBOX' ? 3 : undefined,
     quote: { provider, symbol: '2222', price: 25, isDelayed: false, sourceTimestamp: timestamp },
     market: { provider, isDelayed: false, timestamp, changePercent: 0.4 },
     candles
