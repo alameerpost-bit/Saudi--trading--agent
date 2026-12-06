@@ -146,7 +146,7 @@ test('opportunity analysis is connected to saved preferences and the read-only A
   assert.doesNotMatch(html, /id="opportunity-symbol"/);
   assert.match(html, /id="run-opportunity-analysis"/);
   assert.match(html, /فحص قائمة المراقبة/);
-  assert.match(frontend, /const symbolsToScan=\[\.\.\.symbols\]/);
+  assert.match(frontend, /symbolsToScan=\\[\\.\\.\\.symbols\\]/);
   assert.match(frontend, /for\(const symbol of symbolsToScan\)/);
   assert.match(frontend, /getJSON\("\/api\/provider\/quota"\)/);
   assert.match(html, /id="opportunity-analysis-status"/);
