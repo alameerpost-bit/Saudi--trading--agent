@@ -155,6 +155,13 @@ async function refreshData(){
    setStatus("تم إيقاف طلبات سهمك تلقائياً","لن يرسل النظام أي طلبات إضافية إلى سهمك حتى "+reset+". لا تصدر توصيات باستخدام بيانات قديمة.","warning");
    button.disabled=false;button.textContent="↻ تحديث البيانات";return;
   }
+  if(quota.recoveryProbeRequired){
+   const probe=await getJSON("/api/health/provider");
+   if(!probe.ok)throw new Error("لم ينجح الفحص الصحي بعد فترة إيقاف الحصة.");
+   $("provider-health").textContent="اجتاز فحص استعادة الاتصال";
+   $("provider-health").closest(".system-status-item").dataset.state="good";
+   $("provider-health-copy").textContent=$("provider-health").textContent;
+  }
  }catch(error){
   $("provider-health").textContent="تعذر التحقق من حصة سهمك";
   $("provider-health").closest(".system-status-item").dataset.state="bad";
@@ -162,7 +169,7 @@ async function refreshData(){
   $("quality-health").textContent="تم إيقاف التحديث احترازياً";
   $("quality-health").closest(".system-status-item").dataset.state="warning";
   $("quality-health-copy").textContent=$("quality-health").textContent;
-  setStatus("لم يتم إرسال طلبات إلى سهمك","تعذر التحقق من حالة الحصة اليومية عبر الخادم. أوقف النظام التحديث احترازياً حتى تتوفر واجهة فحص الحصة؛ لا تستخدم بيانات قديمة لإصدار توصيات.","warning");
+  setStatus("لم يتم إرسال طلبات إلى سهمك","تعذر التحقق من حالة الحصة أو فشل فحص الاستعادة. أوقف النظام التحديث احترازياً؛ لا تستخدم بيانات قديمة لإصدار توصيات.","warning");
   button.disabled=false;button.textContent="↻ تحديث البيانات";return;
  }
  const requestedSymbols=[...symbols];const results=await Promise.allSettled([getJSON("/api/market/summary"),...requestedSymbols.map(s=>getJSON("/api/quote/"+encodeURIComponent(s)))]);
