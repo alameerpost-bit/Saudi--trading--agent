@@ -67,6 +67,22 @@ test('HTTP API integration: health, skills, validation, security headers, CORS a
     assert.equal(invalidFundamentalsPeriod.status, 400);
     assert.equal((await invalidFundamentalsPeriod.json()).error, 'invalid_period');
 
+    const invalidTasiHistoryRange = await fetch(`${base}/api/argaam/market/history?from=2026-12-07&to=2026-12-06`, { headers: argaamHeaders });
+    assert.equal(invalidTasiHistoryRange.status, 400);
+    assert.equal((await invalidTasiHistoryRange.json()).error, 'invalid_date_range');
+
+    // TASI endpoints must fail closed without a configured Sandbox credential.
+    if (!process.env.ARGAAM_API_KEY) {
+      for (const path of [
+        '/api/argaam/market/indicators',
+        '/api/argaam/market/history?from=2026-01-01&to=2026-12-06'
+      ]) {
+        const response = await fetch(`${base}${path}`, { headers: argaamHeaders });
+        assert.equal(response.status, 503, `expected fail-closed response for ${path}`);
+        assert.equal((await response.json()).status, 503);
+      }
+    }
+
     // CI has no provider secret: verify missing shared credentials fail closed without network calls.
     if (!process.env.ARGAAM_API_KEY) {
       for (const path of [
