@@ -90,9 +90,19 @@ export function analyzeTechnicalOpportunity(input = {}, options = {}) {
   const minimumCandles = preferences.style === 'invest' ? 100 : preferences.style === 'scalp' ? 60 : 50;
   if (!Array.isArray(candles) || candles.length < minimumCandles) reasons.push('insufficient_candles_' + minimumCandles);
 
-  if (preferences.style === 'invest' && fundamentals?.usableForAutomatedFundamentalScoring !== true) {
-    reasons.push('verified_fundamentals_required_for_investment_style');
+  if (preferences.style === 'invest') {
+    if (fundamentals?.usableForAutomatedFundamentalScoring !== true) {
+      reasons.push('verified_fundamentals_required_for_investment_style');
+    } else {
+      const metrics = fundamentals.metrics || {};
+      if (![metrics.revenueGrowthYoY, metrics.netMargin, metrics.pe].every(finite)) {
+        reasons.push('complete_verified_fundamental_metrics_required');
+      } else if (metrics.revenueGrowthYoY < 0 || metrics.netMargin <= 0 || metrics.pe <= 0) {
+        reasons.push('fundamental_quality_threshold_not_met');
+      }
+    }
   }
+  if (preferences.style === 'all') reasons.push('multi_timeframe_analysis_not_implemented');
   if (!riskSettings || !finite(riskSettings.capitalSar) || riskSettings.capitalSar <= 0 ||
       !finite(riskSettings.riskPercent) || riskSettings.riskPercent < 0.1 || riskSettings.riskPercent > 5) {
     reasons.push('valid_capital_and_risk_settings_required');
