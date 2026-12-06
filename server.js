@@ -139,6 +139,12 @@ function providerGet(path) {
       error.retryAt = quota.retryAt;
       throw error;
     }
+    if (quota.recoveryProbeRequired && path !== '/market/summary/?index=TASI') {
+      const error = new Error('A single SAHMK health probe is required before normal requests resume.');
+      error.status = 503;
+      error.code = 'quota_recovery_probe_required';
+      throw error;
+    }
     return performProviderGet(path);
   });
   sahmkRequestQueue = request.catch(() => undefined);
@@ -153,8 +159,9 @@ function sahmkQuotaPayload(error = null) {
     providerStatus: error?.status || null,
     retryAt: status.retryAt || error?.retryAt || null,
     retryAfterSeconds: status.blocked ? Math.max(1, Math.ceil(status.remainingMs / 1000)) : null,
+    recoveryProbeRequired: status.recoveryProbeRequired,
     message: status.reason === 'daily_quota_exhausted'
-      ? 'تم استنفاد الحصة اليومية لمزود سهمك. أوقف النظام الطلبات حتى بداية اليوم التالي بتوقيت الرياض.'
+      ? 'تم استنفاد الحصة اليومية لمزود سهمك. أوقف النظام الطلبات لمدة 24 ساعة من وقت الرصد، ثم يسمح بفحص صحي واحد قبل استئناف التحديث.'
       : 'تم إيقاف طلبات سهمك مؤقتاً بسبب حد الطلبات. سيعيد النظام المحاولة بعد انتهاء فترة الانتظار.',
     tradingEnabled: false
   };
