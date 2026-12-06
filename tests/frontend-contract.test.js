@@ -71,7 +71,7 @@ test('recommendation preferences are editable, persisted locally and cannot chan
   assert.match(frontend, /DEFAULT_PREFERENCES/);
   assert.match(html, /لا يمكن تعطيلها/);
   assert.match(html, /التداول الآلي/);
-  assert.match(html, /لا تتجاوز شروط الحماية الأساسية/);
+  assert.match(html, /لن تتجاوز شروط الحماية الأساسية/);
 });
 
 test('entry opportunities remain blocked until verified analysis is implemented', () => {
