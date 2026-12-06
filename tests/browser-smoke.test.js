@@ -89,7 +89,7 @@ test('recommendation governance opens as a modal and closes without changing saf
  assert.equal(await page.locator('#recommendation-modal').isVisible(),true);
  await page.getByText('التحليل التلقائي',{exact:true}).waitFor();
  await page.getByText('الهدف السعري',{exact:true}).waitFor();
- await page.getByText('التداول الآلي',{exact:true}).waitFor();
+ await page.locator('#recommendation-modal').getByText('التداول الآلي',{exact:true}).waitFor();
  await page.locator('#done-recommendation-controls').click();
  assert.equal(await page.locator('#recommendation-modal').isVisible(),false);
  assert.equal(await page.locator('#open-recommendation-controls').isVisible(),true);
