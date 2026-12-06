@@ -14,10 +14,11 @@ test('all frontend DOM references resolve to published HTML elements', () => {
 });
 
 test('dashboard navigation exposes every agreed product area', () => {
-  for (const id of ['dashboard','opportunities','stocks','recommendations','broker','roadmap']) {
+  for (const id of ['dashboard','opportunities','stocks','broker','roadmap']) {
     assert.match(html, new RegExp('id="' + id + '"'));
     assert.match(html, new RegExp('href="#' + id + '"'));
   }
+  assert.match(html, /id="open-recommendation-controls-nav"/);
 });
 
 test('frontend uses only existing read-only market, quote and skills routes', () => {
@@ -41,7 +42,8 @@ test('risk settings collect capital and risk percentage only', () => {
 });
 
 test('recommendation controls and card requirements are presented in a modal, not expanded on the page', () => {
-  assert.match(html, /id="open-recommendation-controls"/);
+  assert.match(html, /id="open-recommendation-controls-nav"/);
+  assert.doesNotMatch(html, /id="recommendations"|id="open-recommendation-controls"|id="open-recommendation-controls-secondary"/);
   assert.match(html, /id="recommendation-modal"/);
   assert.match(html, /id="close-recommendation-controls"/);
   assert.match(html, /id="done-recommendation-controls"/);
@@ -50,9 +52,11 @@ test('recommendation controls and card requirements are presented in a modal, no
   assert.match(html, /الهدف السعري/);
   assert.match(html, /وقف الخسارة/);
   assert.match(frontend, /openRecommendationModal/);
+  assert.match(frontend, /open-recommendation-controls-nav/);
   assert.match(frontend, /closeRecommendationModal/);
   assert.doesNotMatch(html, /class="controls-grid"/);
   assert.doesNotMatch(html, /class="requirements"/);
+  assert.doesNotMatch(frontend, /open-recommendation-controls-secondary/);
 });
 
 test('entry opportunities remain blocked until verified analysis is implemented', () => {
