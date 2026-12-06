@@ -33,6 +33,20 @@ try {
       const s = period.summary;
       write('| ' + [label, s.trades, s.winRatePercent ?? 'N/A', s.netReturnPercent, s.benchmarkReturnPercent, s.alphaPercentagePoints, s.maxDrawdownPercent, s.transactionCostsSar].join(' | ') + ' |');
     }
+  } else if (mode === 'sandbox-tasi-probe') {
+    write('# TASI market 3 — single-request sandbox verification only');
+    if (!process.env.ARGAAM_API_KEY?.trim()) {
+      write('Blocked: ARGAAM_API_KEY repository secret is unavailable. No API request made.');
+      process.exitCode = 1;
+    } else {
+      const result = await probeArgaamSandbox({ key: process.env.ARGAAM_API_KEY, from: '2026-09-09', to: '2026-09-10', tasiOnly: true,
+        referenceCloses: {'2026-09-09': 11015.72, '2026-09-10': 11007.27} });
+      const row = result.diagnostics[0];
+      write('- Schema: ' + (row?.schema ?? 'missing') + '; calendar: ' + (row?.schema !== 'accepted' ? 'unverified' : row.offCalendar ? 'FAILED' : 'passed'));
+      for (const check of row?.checks ?? []) write('- ' + check.date + ': ' + check.status);
+      if (row?.schema !== 'accepted' || row.offCalendar || !row.identityVerified || row.checks?.length !== 2 || row.checks.some(c => c.status !== 'matched')) process.exitCode = 1;
+      write('Sandbox remains diagnostic only. No provider prices or performance published.');
+    }
   } else if (mode === 'sandbox-probe') {
     const today = new Date().toISOString().slice(0, 10);
     const from = String(Number(today.slice(0, 4)) - 1) + '-01-01';

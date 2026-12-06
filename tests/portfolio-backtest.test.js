@@ -2,17 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeArgaamHistory, parseTradingDate, probeArgaamSandbox } from '../src/saudi/argaam-history.js';
 import { backtestPortfolio } from '../src/saudi/portfolio-backtest.js';
-const bar = { marketID: 1, tradingDate: '01-02-2026', openValue: 100, closeValue: 101, high: 102, low: 99, volume: 100000 };
-const envelope = rows => ({ success: true, data: { marketId: 1, history: rows } });
+const bar = { marketID: 3, tradingDate: '01-02-2026', openValue: 100, closeValue: 101, high: 102, low: 99, volume: 100000 };
+const envelope = rows => ({ success: true, data: { marketId: 3, history: rows } });
 
 test('normalizes observed Sandbox envelope and flags Friday, rather than relabeling real market data', () => {
-  const data = normalizeArgaamHistory({ provider: 'ARGAAM_SANDBOX', marketId: 1, data: envelope([bar]) });
+  const data = normalizeArgaamHistory({ provider: 'ARGAAM_SANDBOX', marketId: 3, data: envelope([bar]) });
   assert.equal(data.candles[0].timestamp, '2026-01-02T00:00:00.000Z');
   assert.equal(data.candles[0].close, 101);
   assert.equal(data.diagnostics.offCalendar, 1);
 });
 test('rejects wrong markets, duplicate bars, impossible dates, symbol mismatch and broken OHLC', () => {
-  assert.throws(() => normalizeArgaamHistory(envelope([{ ...bar, marketID: 3 }])), /market_id_mismatch/);
+  assert.throws(() => normalizeArgaamHistory(envelope([{ ...bar, marketID: 1 }])), /market_id_mismatch/);
   assert.throws(() => normalizeArgaamHistory(envelope([bar, bar])), /duplicate/);
   assert.throws(() => parseTradingDate('02-30-2026'), /invalid_trading_date/);
   assert.throws(() => normalizeArgaamHistory(envelope([{ ...bar, symbol: '1111' }]), { symbol: '2222' }), /symbol_mismatch/);
@@ -24,6 +24,8 @@ test('probe uses exactly six read-only requests and never returns raw price rows
     requests++;
     assert.match(url, /^https:\/\/api-sandbox\.argaam\.com\/api\/v1\.1\//);
     assert.equal(options.headers.apikey, 'fake');
+    if (requests === 1) assert.match(url, /\/markets\/3\/data\/history\?/);
+    else assert.match(url, /marketId=3/);
     return { ok: true, json: async () => envelope([bar]) };
   }});
   assert.equal(requests, 6);
@@ -67,4 +69,17 @@ test('blocks Sandbox, unlabelled data and nonmatching dates', () => {
   assert.throws(() => backtestPortfolio({ ...input, provenance: undefined }), /not_authorized/);
   input.stocks['2222'].pop();
   assert.throws(() => backtestPortfolio(input), /alignment/);
+});
+
+test('TASI-only probe uses one request and emits comparison statuses without provider prices', async () => {
+  let requests = 0;
+  const result = await probeArgaamSandbox({ key: 'fake', from: '2026-09-09', to: '2026-09-10', tasiOnly: true,
+    referenceCloses: {'2026-09-09': 101, '2026-09-10': 103},
+    fetchImpl: async (url) => { requests++; assert.match(url, /\/markets\/3\/data\/history\?/);
+      return {ok:true,json:async()=>envelope([{...bar,tradingDate:'09-09-2026'}, {...bar,tradingDate:'09-10-2026'}])}; }
+  });
+  assert.equal(requests,1);
+  assert.equal(result.evaluationAllowed,false);
+  assert.deepEqual(result.diagnostics[0].checks,[{date:'2026-09-09',status:'matched'},{date:'2026-09-10',status:'mismatch'}]);
+  assert.ok(!JSON.stringify(result).includes('closeValue'));
 });

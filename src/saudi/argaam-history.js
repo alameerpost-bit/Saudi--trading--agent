@@ -1,6 +1,6 @@
 import { assessOhlcvQuality } from './safety.js';
 
-export const MARKET_ID = 1;
+export const MARKET_ID = 3;
 export const SAMPLE_SYMBOLS = Object.freeze(['2222', '1120', '1180', '2010', '7010']);
 export function parseTradingDate(value) {
   const match = typeof value === 'string' && /^(\d{2})-(\d{2})-(\d{4})$/.exec(value);
@@ -44,14 +44,14 @@ export function normalizeArgaamHistory(payload, { symbol, from, to } = {}) {
 }
 
 // Sandbox data is always diagnostic only. A passing schema is not proof of real prices.
-export async function probeArgaamSandbox({ key, from, to, fetchImpl = fetch }) {
+export async function probeArgaamSandbox({ key, from, to, fetchImpl = fetch, tasiOnly = false, referenceCloses = {} }) {
   if (!key?.trim()) throw new Error('missing_ARGAAM_API_KEY');
   if (parseTradingDate(from) > parseTradingDate(to)) throw new Error('invalid_date_range');
-  const specs = [{ label: 'TASI', path: '/markets/1/data/history' },
-    ...SAMPLE_SYMBOLS.map(symbol => ({ label: symbol, symbol, path: '/companies/' + symbol + '/price/history' }))];
+  const specs = [{ label: 'TASI', path: `/markets/${MARKET_ID}/data/history` },
+    ...(tasiOnly ? [] : SAMPLE_SYMBOLS.map(symbol => ({ label: symbol, symbol, path: '/companies/' + symbol + '/price/history' })))];
   const diagnostics = [];
   for (const spec of specs) {
-    const params = new URLSearchParams({ from, to, ...(spec.symbol ? { marketId: '1' } : {}) });
+    const params = new URLSearchParams({ from, to, ...(spec.symbol ? { marketId: String(MARKET_ID) } : {}) });
     let response;
     try {
       response = await fetchImpl('https://api-sandbox.argaam.com/api/v1.1' + spec.path + '?' + params, {
@@ -63,8 +63,12 @@ export async function probeArgaamSandbox({ key, from, to, fetchImpl = fetch }) {
     let payload;
     try { payload = await response.json(); } catch { throw new Error('sandbox_invalid_json'); }
     try {
-      const { diagnostics: quality } = normalizeArgaamHistory(payload, { ...spec, from, to });
-      diagnostics.push({ symbol: spec.label, schema: 'accepted', ...quality });
+      const { candles, diagnostics: quality } = normalizeArgaamHistory(payload, { ...spec, from, to });
+      const checks = spec.symbol ? [] : Object.entries(referenceCloses).map(([date, expected]) => {
+        const found = candles.find(c => c.timestamp.slice(0, 10) === date);
+        return { date, status: !found ? 'missing' : Math.abs(found.close - expected) < 0.011 ? 'matched' : 'mismatch' };
+      });
+      diagnostics.push({ symbol: spec.label, schema: 'accepted', ...quality, checks });
     } catch (error) {
       diagnostics.push({ symbol: spec.label, schema: 'rejected', reason: error.message });
     }

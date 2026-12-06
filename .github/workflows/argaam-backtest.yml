@@ -16,6 +16,7 @@ on:
         options:
           - synthetic
           - sandbox-probe
+          - sandbox-tasi-probe
         default: synthetic
 permissions:
   contents: read
@@ -38,3 +39,7 @@ jobs:
         env:
           ARGAAM_API_KEY: ${{ secrets.ARGAAM_API_KEY }}
         run: node scripts/argaam-backtest.js sandbox-probe
+      - if: inputs.mode == 'sandbox-tasi-probe' || (github.event_name == 'push' && github.event.head_commit.message == 'Correct backtest TASI market ID and run one sandbox verification')
+        env:
+          ARGAAM_API_KEY: ${{ secrets.ARGAAM_API_KEY }}
+        run: node scripts/argaam-backtest.js sandbox-tasi-probe
