@@ -271,6 +271,16 @@ app.get('/api/history/:symbol', async (req, res) => {
   }
 });
 
+const ARGAAM_TADAWUL_MARKET_ID = 3;
+
+// Provider catalogue endpoint for verifying market IDs directly against Argaam.
+app.get('/api/argaam/markets', async (_req, res) => {
+  try {
+    const data = await argaamGet('/markets');
+    res.json({ provider: 'ARGAAM_SANDBOX', retrievedAt: new Date().toISOString(), data });
+  } catch (error) { argaamError(res, error); }
+});
+
 app.get('/api/argaam/companies', async (req, res) => {
   const page = Math.max(1, Math.min(1000, Number.parseInt(req.query.page || '1', 10) || 1));
   const pageSize = Math.max(1, Math.min(100, Number.parseInt(req.query.pageSize || '20', 10) || 20));
@@ -278,17 +288,17 @@ app.get('/api/argaam/companies', async (req, res) => {
     lang: '2',
     page: String(page),
     pageSize: String(pageSize),
-    marketIds: '1'
+    marketIds: String(ARGAAM_TADAWUL_MARKET_ID)
   });
   try {
     const data = await argaamGet('/companies', params);
-    res.json({ provider: 'ARGAAM_SANDBOX', marketId: 1, retrievedAt: new Date().toISOString(), page, pageSize, data });
+    res.json({ provider: 'ARGAAM_SANDBOX', marketId: ARGAAM_TADAWUL_MARKET_ID, retrievedAt: new Date().toISOString(), page, pageSize, data });
   } catch (error) { argaamError(res, error); }
 });
 
 
 function argaamParams(input, defaults = {}) {
-  const params = new URLSearchParams({ ...defaults, ...input, marketId: '1' });
+  const params = new URLSearchParams({ ...defaults, ...input, marketId: String(ARGAAM_TADAWUL_MARKET_ID) });
   return params;
 }
 
@@ -347,18 +357,18 @@ app.get('/api/argaam/company/:symbol', async (req, res) => {
   const symbol = validSymbol(req, res);
   if (!symbol) return;
   try {
-    const data = await argaamGet(`/companies/by-symbol/${encodeURIComponent(symbol)}`, new URLSearchParams({ marketId: '1' }));
-    res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: 1, retrievedAt: new Date().toISOString(), data });
+    const data = await argaamGet(`/companies/by-symbol/${encodeURIComponent(symbol)}`, new URLSearchParams({ marketId: String(ARGAAM_TADAWUL_MARKET_ID) }));
+    res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: ARGAAM_TADAWUL_MARKET_ID, retrievedAt: new Date().toISOString(), data });
   } catch (error) { argaamError(res, error); }
 });
 
-// Read-only Argaam Sandbox endpoints. marketId=1 is always explicit for Tadawul.
+// Read-only Argaam Sandbox endpoints. MarketID=3 identifies TASI in Argaam's market catalogue.
 app.get('/api/argaam/quote/:symbol', async (req, res) => {
   const symbol = validSymbol(req, res);
   if (!symbol) return;
   try {
     const data = await argaamGet(`/companies/${encodeURIComponent(symbol)}/price`, argaamParams({}));
-    res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: 1, retrievedAt: new Date().toISOString(), data });
+    res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: ARGAAM_TADAWUL_MARKET_ID, retrievedAt: new Date().toISOString(), data });
   } catch (error) { argaamError(res, error); }
 });
 
@@ -367,7 +377,7 @@ app.get('/api/argaam/quote/:symbol/intraday', async (req, res) => {
   if (!symbol) return;
   try {
     const data = await argaamGet(`/companies/${encodeURIComponent(symbol)}/price/intraday`, argaamParams({}));
-    res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: 1, retrievedAt: new Date().toISOString(), data });
+    res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: ARGAAM_TADAWUL_MARKET_ID, retrievedAt: new Date().toISOString(), data });
   } catch (error) { argaamError(res, error); }
 });
 
@@ -382,14 +392,14 @@ app.get('/api/argaam/quote/:symbol/history', async (req, res) => {
   try {
     const params = argaamParams({ from, to });
     const data = await argaamGet(`/companies/${encodeURIComponent(symbol)}/price/history`, params);
-    res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: 1, from, to, retrievedAt: new Date().toISOString(), data });
+    res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: ARGAAM_TADAWUL_MARKET_ID, from, to, retrievedAt: new Date().toISOString(), data });
   } catch (error) { argaamError(res, error); }
 });
 
 app.get('/api/argaam/market/summary', async (_req, res) => {
   try {
-    const data = await argaamGet('/markets/1/data', new URLSearchParams());
-    res.json({ provider: 'ARGAAM_SANDBOX', marketId: 1, retrievedAt: new Date().toISOString(), data });
+    const data = await argaamGet(`/markets/${ARGAAM_TADAWUL_MARKET_ID}/data`, new URLSearchParams());
+    res.json({ provider: 'ARGAAM_SANDBOX', marketId: ARGAAM_TADAWUL_MARKET_ID, retrievedAt: new Date().toISOString(), data });
   } catch (error) { argaamError(res, error); }
 });
 
@@ -403,7 +413,7 @@ app.get('/api/argaam/fundamentals/:symbol', async (req, res) => {
     return res.status(400).json({ error: 'invalid_period', message: 'period must be quarterly, annual, or auto.' });
   }
   try {
-    const params = new URLSearchParams({ marketId: '1', period });
+    const params = new URLSearchParams({ marketId: String(ARGAAM_TADAWUL_MARKET_ID), period });
     const data = await argaamGet(
       `/companies/${encodeURIComponent(symbol)}/financials`,
       params,
@@ -412,11 +422,11 @@ app.get('/api/argaam/fundamentals/:symbol', async (req, res) => {
     res.json({
       provider: 'ARGAAM_FUNDAMENTALS_SANDBOX',
       symbol,
-      marketId: 1,
+      marketId: ARGAAM_TADAWUL_MARKET_ID,
       period,
       retrievedAt: new Date().toISOString(),
       normalization: 'conservative_v1_with_quality_flags',
-      normalized: normalizeArgaamFinancials(data, { symbol, marketId: 1 }),
+      normalized: normalizeArgaamFinancials(data, { symbol, marketId: ARGAAM_TADAWUL_MARKET_ID }),
       data
     });
   } catch (error) {
