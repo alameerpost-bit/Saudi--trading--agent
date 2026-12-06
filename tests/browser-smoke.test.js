@@ -62,7 +62,7 @@ test('watchlist add/remove, stock details and capital risk settings work',async(
  await page.goto(origin);await page.locator('#watch-list tr').first().waitFor();
  await page.locator('#symbol').fill('1120');await page.locator('#watch-form button').click();
  await page.locator('#watch-list').getByText('1120').waitFor();
- await page.locator('#watch-list').getByText('عرض').first().click();
+ await page.locator('#watch-list tr').filter({hasText:'1120'}).getByRole('button',{name:'عرض'}).click();
  assert.equal((await page.locator('#detail-symbol').innerText()).trim(),'1120');
  await page.locator('#capital').fill('5000');await page.locator('#risk').fill('1.5');
  assert.match(await page.locator('#risk-budget').innerText(),/75\.00/);
