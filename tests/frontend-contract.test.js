@@ -24,10 +24,10 @@ test('dashboard navigation exposes every agreed product area', () => {
   assert.doesNotMatch(frontend, /loadSkills\(/);
 });
 
-test('frontend uses only existing read-only market, quote and skills routes', () => {
+test('frontend uses only existing read-only market and quote routes', () => {
   assert.ok(frontend.includes('getJSON("/api/market/summary")'));
   assert.ok(frontend.includes('getJSON("/api/quote/"+encodeURIComponent(s))'));
-  assert.ok(frontend.includes('API_BASE+"/api/skills"'));
+  assert.doesNotMatch(frontend, /\/api\/skills/);
   assert.ok(backend.includes("app.get('/api/market/summary'"));
   assert.ok(backend.includes("app.get('/api/quote/:symbol'"));
   assert.ok(backend.includes("app.get('/api/skills'"));
@@ -50,7 +50,7 @@ test('recommendation controls and card requirements are presented in a modal, no
   assert.match(html, /id="recommendation-modal"/);
   assert.match(html, /id="close-recommendation-controls"/);
   assert.match(html, /id="done-recommendation-controls"/);
-  assert.match(html, /ضوابط توليد التوصيات/);
+  assert.match(html, /ضوابط أساسية ثابتة/);
   assert.match(html, /متطلبات بطاقة التوصية/);
   assert.match(html, /الهدف السعري/);
   assert.match(html, /وقف الخسارة/);
@@ -60,6 +60,18 @@ test('recommendation controls and card requirements are presented in a modal, no
   assert.doesNotMatch(html, /class="controls-grid"/);
   assert.doesNotMatch(html, /class="requirements"/);
   assert.doesNotMatch(frontend, /open-recommendation-controls-secondary/);
+});
+
+test('recommendation preferences are editable, persisted locally and cannot change fixed safety controls', () => {
+  for (const id of ['preference-style','preference-risk','preference-rr','preference-liquidity','save-recommendation-preferences','reset-recommendation-preferences']) {
+    assert.match(html, new RegExp('id="' + id + '"'));
+    assert.match(frontend, new RegExp(id));
+  }
+  assert.match(frontend, /localStorage\.setItem\(PREFERENCES_KEY/);
+  assert.match(frontend, /DEFAULT_PREFERENCES/);
+  assert.match(html, /لا يمكن تعطيلها/);
+  assert.match(html, /التداول الآلي/);
+  assert.match(html, /لا تتجاوز شروط الحماية الأساسية/);
 });
 
 test('entry opportunities remain blocked until verified analysis is implemented', () => {
