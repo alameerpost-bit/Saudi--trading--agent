@@ -55,3 +55,15 @@ test('TASI is displayed only in the animated ticker, not duplicated below the da
   assert.match(html, /id="ticker-tasi-value"/);
   assert.doesNotMatch(html, /id="tasi-value"|class="index-panel"/);
 });
+
+
+test('dashboard uses the TASI ticker for index direction and keeps market breadth as a separate measure', () => {
+  assert.match(html, /class="market-ticker"/);
+  assert.doesNotMatch(html, /id="market-mood"|اتجاه السوق/);
+  assert.match(html, /id="advancing"/);
+  assert.match(html, /id="declining"/);
+  assert.match(html, /id="unchanged"/);
+  assert.match(html, /id="breadth-advancing"/);
+  assert.match(frontend, /breadthTotal/);
+  assert.doesNotMatch(frontend, /market-mood/);
+});
