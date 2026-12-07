@@ -155,6 +155,13 @@ export function analyzeTechnicalOpportunity(input = {}, options = {}) {
   const target = entry + riskPerShare * Number(preferences.minimumRiskReward);
   const actualRiskReward = (target - entry) / riskPerShare;
 
+  // The offline funnel can inspect technical checks before recommendation gating.
+  options.onTechnicalAssessment?.({
+    checks: scoreChecks, score, minimumScore: band.minScore, entry, stop, target,
+    validRiskReward: actualRiskReward + 1e-12 >= Number(preferences.minimumRiskReward),
+    averageTradedValue20
+  });
+
   if (score < band.minScore) reasons.push('technical_score_below_risk_profile_threshold');
   if (averageTradedValue20 < minimumTradedValue) reasons.push('liquidity_below_selected_threshold');
   if (technical.trend !== 'bullish') reasons.push('bullish_trend_not_confirmed');

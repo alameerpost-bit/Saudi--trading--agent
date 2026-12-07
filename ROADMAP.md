@@ -34,3 +34,15 @@ python3 scripts/audit_tadawul_history.py 2026-08-17 2026-11-12
 node scripts/replay_tadawul_history.mjs smart-exit 2026-05-05,2026-08-13 2026-08-17,2026-11-12
 node scripts/replay_tadawul_history.mjs hybrid 2026-05-05,2026-08-13 2026-08-17,2026-11-12
 ```
+
+## إعادة تشغيل هندسة البيانات وفحص الدخول
+
+تتطلب السكربتات اللقطة التاريخية والملفين الأصليين داخل `data/historical/`. السكربتات تحفظ النتائج التفصيلية محلياً ويرفض تشغيلها استبدال ملف موجود.
+
+```sh
+python3 scripts/prepare_tadawul_research.py
+node scripts/walk_forward_tadawul.mjs
+node --test tests/research-walk-forward.test.js
+```
+
+حُفظت النتائج والتوقف في [حالة المشروع](PROJECT_STATUS.md). توسعة الاختبار مستقبلاً مشروطة ببيانات توفر أسعاراً اسمية موثقة وعضوية زمنية مستقلة. الفترة التي سبق نشر نتيجتها تصبح جزءاً من تاريخ البحث.
