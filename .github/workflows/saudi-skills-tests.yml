@@ -64,6 +64,8 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - name: Run automated tests
         run: npm test
+      - name: Test offline historical import
+        run: python3 -m unittest discover -s tests -p test_import_saudi_history.py -v
 
   browser-smoke:
     runs-on: ubuntu-24.04

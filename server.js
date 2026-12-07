@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { screenTadawulCompanies } from './src/saudi/screener.js';
 import { analyzeTechnicalOpportunity } from './src/saudi/opportunity-engine.js';
+import { ARGAAM_TADAWUL_MARKET_ID, hasConflictingArgaamMarket } from './src/saudi/argaam-market.js';
 import { normalizeArgaamFinancials } from './src/saudi/argaam-fundamentals.js';
 import { createFixedWindowRateLimiter, normalizeSahmkBaseUrl, safeProviderMessage } from './src/saudi/http-security.js';
 import { sahmkQuotaGuard } from './src/saudi/provider-quota.js';
@@ -301,10 +302,6 @@ app.get('/api/history/:symbol', async (req, res) => {
   }
 });
 
-const ARGAAM_TADAWUL_MARKET_ID = 1;
-// Historical benchmark only; other live routes are outside this backtest correction.
-const ARGAAM_HISTORY_MARKET_ID = 3;
-
 // Provider catalogue endpoint for verifying market IDs directly against Argaam.
 app.get('/api/argaam/markets', async (_req, res) => {
   try {
@@ -329,9 +326,8 @@ app.get('/api/argaam/companies', async (req, res) => {
 });
 
 
-function argaamParams(input, defaults = {}) {
-  const params = new URLSearchParams({ ...defaults, ...input, marketId: String(ARGAAM_TADAWUL_MARKET_ID) });
-  return params;
+function argaamParams(input = {}) {
+  return new URLSearchParams({ ...input, marketId: String(ARGAAM_TADAWUL_MARKET_ID) });
 }
 
 async function argaamGet(path, params = {}, product = 'Market Data') {
@@ -361,8 +357,10 @@ async function argaamGet(path, params = {}, product = 'Market Data') {
     error.requestId = response.headers.get('x-request-id') || null;
     throw error;
   }
-  try { return body ? JSON.parse(body) : {}; }
+  let payload;
+  try { payload = body ? JSON.parse(body) : {}; }
   catch { throw new Error(`Argaam ${product} response was not valid JSON.`); }
+  return path === '/markets' ? payload : requireTadawulResponse(payload);
 }
 
 async function argaamProductionGet(path, params = {}, product = 'Market Data') {
@@ -392,8 +390,15 @@ async function argaamProductionGet(path, params = {}, product = 'Market Data') {
     error.requestId = response.headers.get('x-request-id') || null;
     throw error;
   }
-  try { return body ? JSON.parse(body) : {}; }
+  let payload;
+  try { payload = body ? JSON.parse(body) : {}; }
   catch { throw new Error(`Argaam Production ${product} response was not valid JSON.`); }
+  return requireTadawulResponse(payload);
+}
+
+function requireTadawulResponse(payload) {
+  if (hasConflictingArgaamMarket(payload)) throw new Error('argaam_market_id_mismatch');
+  return payload;
 }
 
 function validSymbol(req, res) {
@@ -420,7 +425,7 @@ app.get('/api/argaam/company/:symbol', async (req, res) => {
   const symbol = validSymbol(req, res);
   if (!symbol) return;
   try {
-    const data = await argaamGet(`/companies/by-symbol/${encodeURIComponent(symbol)}`, new URLSearchParams({ marketId: String(ARGAAM_TADAWUL_MARKET_ID) }));
+    const data = await argaamGet(`/companies/by-symbol/${encodeURIComponent(symbol)}`, argaamParams());
     res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: ARGAAM_TADAWUL_MARKET_ID, retrievedAt: new Date().toISOString(), data });
   } catch (error) { argaamError(res, error); }
 });
@@ -430,7 +435,7 @@ app.get('/api/argaam/quote/:symbol', async (req, res) => {
   const symbol = validSymbol(req, res);
   if (!symbol) return;
   try {
-    const data = await argaamGet(`/companies/${encodeURIComponent(symbol)}/price`, argaamParams({}));
+    const data = await argaamGet(`/companies/${encodeURIComponent(symbol)}/price`, argaamParams());
     res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: ARGAAM_TADAWUL_MARKET_ID, retrievedAt: new Date().toISOString(), data });
   } catch (error) { argaamError(res, error); }
 });
@@ -439,7 +444,7 @@ app.get('/api/argaam/quote/:symbol/intraday', async (req, res) => {
   const symbol = validSymbol(req, res);
   if (!symbol) return;
   try {
-    const data = await argaamGet(`/companies/${encodeURIComponent(symbol)}/price/intraday`, argaamParams({}));
+    const data = await argaamGet(`/companies/${encodeURIComponent(symbol)}/price/intraday`, argaamParams());
     res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: ARGAAM_TADAWUL_MARKET_ID, retrievedAt: new Date().toISOString(), data });
   } catch (error) { argaamError(res, error); }
 });
@@ -453,9 +458,9 @@ app.get('/api/argaam/quote/:symbol/history', async (req, res) => {
     return res.status(400).json({ error: 'invalid_date_range', message: 'Provide from and to as YYYY-MM-DD, with from <= to.' });
   }
   try {
-    const params = new URLSearchParams({ from, to, marketId: String(ARGAAM_HISTORY_MARKET_ID) });
+    const params = argaamParams({ from, to });
     const data = await argaamGet(`/companies/${encodeURIComponent(symbol)}/price/history`, params);
-    res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: ARGAAM_HISTORY_MARKET_ID, from, to, retrievedAt: new Date().toISOString(), data });
+    res.json({ provider: 'ARGAAM_SANDBOX', symbol, marketId: ARGAAM_TADAWUL_MARKET_ID, from, to, retrievedAt: new Date().toISOString(), data });
   } catch (error) { argaamError(res, error); }
 });
 
@@ -482,12 +487,12 @@ app.get('/api/argaam/market/history', async (req, res) => {
   try {
     const params = new URLSearchParams({ from, to });
     const data = await argaamGet(
-      `/markets/${ARGAAM_HISTORY_MARKET_ID}/data/history`,
+      `/markets/${ARGAAM_TADAWUL_MARKET_ID}/data/history`,
       params
     );
     res.json({
       provider: 'ARGAAM_SANDBOX',
-      marketId: ARGAAM_HISTORY_MARKET_ID,
+      marketId: ARGAAM_TADAWUL_MARKET_ID,
       benchmark: 'TASI',
       from,
       to,
@@ -507,7 +512,7 @@ app.get('/api/argaam/fundamentals/:symbol', async (req, res) => {
     return res.status(400).json({ error: 'invalid_period', message: 'period must be quarterly, annual, or auto.' });
   }
   try {
-    const params = new URLSearchParams({ marketId: String(ARGAAM_TADAWUL_MARKET_ID), period });
+    const params = argaamParams({ period });
     const data = await argaamGet(
       `/companies/${encodeURIComponent(symbol)}/financials`,
       params,
@@ -641,8 +646,8 @@ app.post('/api/opportunities/analyze', async (req, res) => {
       const today = new Date(nowMs).toISOString().slice(0, 10);
       const from = new Date(nowMs - 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
       const [identity, quotePayload, marketPayload, historyPayload] = await Promise.all([
-        argaamProductionGet(`/companies/by-symbol/${encodeURIComponent(symbol)}`, new URLSearchParams({ marketId: String(ARGAAM_TADAWUL_MARKET_ID) })),
-        argaamProductionGet(`/companies/${encodeURIComponent(symbol)}/price/intraday`, argaamParams({})),
+        argaamProductionGet(`/companies/by-symbol/${encodeURIComponent(symbol)}`, argaamParams()),
+        argaamProductionGet(`/companies/${encodeURIComponent(symbol)}/price/intraday`, argaamParams()),
         argaamProductionGet(`/markets/${ARGAAM_TADAWUL_MARKET_ID}/quote`, new URLSearchParams()),
         argaamProductionGet(`/companies/${encodeURIComponent(symbol)}/price/history`, argaamParams({ from, to: today }))
       ]);
@@ -670,7 +675,7 @@ app.post('/api/opportunities/analyze', async (req, res) => {
       symbol, market: 'Tadawul', currency: 'SAR',
       resultType: 'advisory_analysis_only_no_order',
       status: 'BLOCKED', eligible: false, recommendation: null,
-      reasons: ['no_verified_fresh_market_source', ...(selection.checks.SAHMK?.reasons || []).map(reason => 'sahmk_' + reason), ...(selection.checks.ARGAAM_SANDBOX?.reasons || []).map(reason => 'argaam_' + reason)],
+      reasons: ['no_verified_fresh_market_source', ...(selection.checks.SAHMK?.reasons || []).map(reason => 'sahmk_' + reason), ...(selection.checks.ARGAAM_PRODUCTION?.reasons || []).map(reason => 'argaam_' + reason)],
       source: null, sourceTimestamp: null,
       sourceChecks: selection.checks,
       quotaExhausted,

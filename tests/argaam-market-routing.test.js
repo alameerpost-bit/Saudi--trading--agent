@@ -1,42 +1,75 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { once } from 'node:events';
 
-const source = readFileSync(new URL('../server.js', import.meta.url), 'utf8');
-const start = source.indexOf('const ARGAAM_TADAWUL_MARKET_ID = 1;');
-const end = source.indexOf('function firstFinite', start);
-const argaam = source.slice(start, end);
+test('Tadawul routes use market 3, reject scoped conflicts and preserve the global catalogue', async t => {
+  process.env.ARGAAM_API_KEY = 'test-only';
+  process.env.ARGAAM_PRODUCTION_API_KEY = 'test-only';
+  delete process.env.SAHMK_API_KEY;
+  const { app } = await import('../server.js');
+  const nativeFetch = globalThis.fetch;
+  const upstream = [];
+  let conflict = false;
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    const url = new URL(input);
+    if (url.hostname === '127.0.0.1') return nativeFetch(input, options);
+    assert.ok(['api-sandbox.argaam.com', 'api.argaam.com'].includes(url.hostname));
+    upstream.push(url);
+    const data = url.pathname.endsWith('/markets')
+      ? [{ marketID: 1 }, { marketID: 3 }, { marketID: 14 }]
+      : { marketId: '3', history: [{ marketID: conflict ? 1 : 3 }] };
+    return Response.json({ success: true, data });
+  });
 
-test('Existing nonhistorical routing remains unchanged pending separate verification', () => {
-  assert.notEqual(start, -1, 'central Tadawul market ID must be declared');
-  assert.ok(argaam.includes("marketIds: String(ARGAAM_TADAWUL_MARKET_ID)"));
-  assert.ok(argaam.includes("marketId: String(ARGAAM_TADAWUL_MARKET_ID)"));
-  assert.ok(argaam.includes("`/markets/${ARGAAM_TADAWUL_MARKET_ID}/data`"));
-  assert.ok(argaam.includes("normalizeArgaamFinancials(data, { symbol, marketId: ARGAAM_TADAWUL_MARKET_ID })"));
-  assert.ok(!argaam.includes("marketId: 3"));
-  assert.ok(!argaam.includes("marketId: '3'"));
-  assert.ok(!argaam.includes("marketIds: '3'"));
-  assert.ok(!argaam.includes("/markets/3/data"));
-});
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const dates = '?from=2026-09-09&to=2026-09-10';
+  const routes = [
+    ['/companies?marketIds=1', '/companies', 'marketIds'],
+    ['/company/2222?marketId=1', '/companies/by-symbol/2222', 'marketId'],
+    ['/quote/2222', '/companies/2222/price', 'marketId'],
+    ['/quote/2222/intraday', '/companies/2222/price/intraday', 'marketId'],
+    ['/quote/2222/history' + dates, '/companies/2222/price/history', 'marketId'],
+    ['/market/summary', '/markets/3/data'],
+    ['/market/history' + dates, '/markets/3/data/history'],
+    ['/fundamentals/2222?period=annual', '/companies/2222/financials', 'marketId']
+  ];
+  for (const [route, path, queryKey] of routes) {
+    const response = await fetch(base + '/api/argaam' + route);
+    assert.equal(response.status, 200, route);
+    assert.equal((await response.json()).marketId, 3, route);
+    const request = upstream.at(-1);
+    assert.equal(request.pathname, '/api/v1.1' + path);
+    if (queryKey) assert.equal(request.searchParams.get(queryKey), '3');
+  }
 
-test('Argaam exposes a read-only market catalogue verification route', () => {
-  assert.ok(argaam.includes("app.get('/api/argaam/markets'"));
-  assert.ok(argaam.includes("argaamGet('/markets')"));
-  assert.ok(!/app\.(post|put|patch|delete)\([^\n]*argaam/i.test(argaam));
-});
+  const catalogue = await fetch(base + '/api/argaam/markets');
+  assert.deepEqual((await catalogue.json()).data.data.map(row => row.marketID), [1, 3, 14]);
+  assert.equal(upstream.at(-1).search, '');
 
-test('TASI historical benchmark uses market ID 3 and Argaam index operations', () => {
-  assert.ok(argaam.includes('const ARGAAM_HISTORY_MARKET_ID = 3;'));
-  assert.ok(argaam.includes("`/markets/${ARGAAM_HISTORY_MARKET_ID}/data/history`"));
-  assert.ok(argaam.includes('marketId: ARGAAM_HISTORY_MARKET_ID'));
-  assert.ok(argaam.includes("app.get('/api/argaam/market/history'"));
-  assert.ok(argaam.includes("benchmark: 'TASI'"));
-  assert.ok(!argaam.includes(`/markets/3/data/history`));
-  assert.ok(!argaam.includes('/markets/1/indicators'));
-});
+  conflict = true;
+  const rejected = await fetch(base + '/api/argaam/quote/2222/history' + dates);
+  assert.equal(rejected.status, 502);
+  assert.equal((await rejected.json()).error, 'argaam_request_failed');
 
-test('historical stock price requests also use market 3', () => {
-  const route = source.slice(source.indexOf("app.get('/api/argaam/quote/:symbol/history'"), source.indexOf("app.get('/api/argaam/market/summary'"));
-  assert.ok(route.includes("marketId: String(ARGAAM_HISTORY_MARKET_ID)"));
-  assert.ok(route.includes("marketId: ARGAAM_HISTORY_MARKET_ID"));
+  conflict = false;
+  const analysis = await fetch(base + '/api/opportunities/analyze', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ symbol: '2222', riskSettings: { capitalSar: 10000, riskPercent: 1 } })
+  });
+  assert.equal((await analysis.json()).tradingEnabled, false);
+  const production = upstream.slice(-4);
+  assert.deepEqual(production.map(url => url.pathname), [
+    '/api/v1.1/companies/by-symbol/2222',
+    '/api/v1.1/companies/2222/price/intraday',
+    '/api/v1.1/markets/3/quote',
+    '/api/v1.1/companies/2222/price/history'
+  ]);
+  for (const [index, url] of production.entries()) {
+    assert.equal(url.hostname, 'api.argaam.com');
+    if (index !== 2) assert.equal(url.searchParams.get('marketId'), '3');
+  }
 });

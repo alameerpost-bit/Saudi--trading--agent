@@ -1,6 +1,8 @@
 import { assessOhlcvQuality } from './safety.js';
 
-export const MARKET_ID = 3;
+import { ARGAAM_TADAWUL_MARKET_ID as MARKET_ID, hasConflictingArgaamMarket } from './argaam-market.js';
+
+export { MARKET_ID };
 export const SAMPLE_SYMBOLS = Object.freeze(['2222', '1120', '1180', '2010', '7010']);
 export function parseTradingDate(value) {
   const match = typeof value === 'string' && /^(\d{2})-(\d{2})-(\d{4})$/.exec(value);
@@ -17,15 +19,13 @@ export function normalizeArgaamHistory(payload, { symbol, from, to } = {}) {
   const data = envelope?.data;
   if (envelope?.success !== true || !data || typeof data !== 'object') throw new Error('invalid_history_envelope');
   const market = data.marketId ?? data.marketID;
-  if (market != null && Number(market) !== MARKET_ID) throw new Error('market_id_mismatch');
-  if (payload?.marketId != null && Number(payload.marketId) !== MARKET_ID) throw new Error('market_id_mismatch');
+  if (hasConflictingArgaamMarket(payload)) throw new Error('market_id_mismatch');
   const rows = data.history ?? data.companyPrices ?? data.prices;
   if (!Array.isArray(rows) || rows.length === 0) throw new Error('missing_history_rows');
   const identity = data.symbol ?? data.stockSymbol ?? data.ticker;
   if (symbol && identity != null && String(identity).replace(/\.SE$/, '') !== symbol) throw new Error('symbol_mismatch');
   const candles = rows.map(row => {
     const rowMarket = row.marketId ?? row.marketID;
-    if (rowMarket != null && Number(rowMarket) !== MARKET_ID) throw new Error('market_id_mismatch');
     const rowSymbol = row.symbol ?? row.stockSymbol ?? row.ticker;
     if (symbol && rowSymbol != null && String(rowSymbol).replace(/\.SE$/, '') !== symbol) throw new Error('symbol_mismatch');
     if (!symbol && rowMarket == null && market == null) throw new Error('market_id_missing');

@@ -27,7 +27,7 @@ Project implication: the existing Free/Starter delayed quote access is not a rea
 
 Both approved Sandbox products use the same application-level `apikey` credential stored only in Render as `ARGAAM_API_KEY`. The backend uses one shared HTTP client and keeps Market Data and Fundamentals endpoint paths logically separate. Do not create a second environment variable unless Argaam confirms that the products require separate credentials.
 
-For every Tadawul company and TASI market-data request, explicitly pass `marketId=1`. Argaam documents `marketId=1` as Saudi Tadawul; `marketId=3` is the consolidated GCC view and must not be used for Saudi-only analysis. This applies to company identity, quotes, intraday/history, company lists and market summary. The lookup should be performed before relying on numeric company IDs returned from other market contexts.
+Project Tadawul company and TASI requests use `marketId=3`, verified against Argaam's market catalogue. This covers identity, quotes, intraday/history, company lists and TASI operations. The unfiltered catalogue retains every market and its original ID.
 
 ## Argaam Fundamentals Layer
 
@@ -39,7 +39,7 @@ Authentication is documented through an `apikey` request header (or query parame
 - `GET /api/v1.1/companies/{stockSymbol}/financials`
 - `GET /api/v1.1/companies/{stockSymbol}/financials/history`
 
-The documented `marketId` for Tadawul main market is `1`; the default `3` is not safe to assume for this project. The standard response envelope includes `success`, `apiVersion`, `timestamp`, `requestId`, `data`, `meta` and `rateLimit`.
+The Tadawul-scoped Fundamentals route also sends `marketId=3`. Production entitlements and statement semantics still require confirmation before scoring. The standard response envelope includes `success`, `apiVersion`, `timestamp`, `requestId`, `data`, `meta` and `rateLimit`.
 
 References:
 - https://developer.argaam.com/fundamentals-overview
@@ -52,7 +52,7 @@ Argaam exposes separate Sandbox products for Market Data and Fundamentals, but t
 
 Before writing a live adapter:
 1. Activate the Fundamentals Layer API Sandbox product in the Argaam developer portal and create/use its application credential.
-2. Confirm the exact product-specific key and endpoint with a harmless read-only request for symbol `2222`, explicitly passing `marketId=1`.
+2. Confirm the exact product-specific key and endpoint with a harmless read-only request for symbol `2222`, explicitly passing `marketId=3`.
 3. Capture a redacted response sample (remove keys and personal data) to establish actual financial field names, units, fiscal-period labels, publication timestamps and restatement behavior.
 4. Map only fields confirmed in that response into `analyzeSaudiQuarterlyResults`; reject unknown or incomplete mappings.
 5. Keep the provider behind a server-side environment variable and add mocked tests before any live request is enabled.
