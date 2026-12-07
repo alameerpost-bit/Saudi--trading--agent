@@ -1,7 +1,7 @@
 import { analyzeTechnicalOpportunity } from './opportunity-engine.js';
 import { calculateSaudiPositionSize } from './safety.js';
 import { analyzeResearchSignal, meetsRiskReward, RESEARCH_STRATEGIES } from './research-strategies.js';
-import { classifyMarket, routeStrategy } from './research-complementary.js';
+import { classifyMarket, momentumLiquidity, routeStrategy, signalQuality } from './research-complementary.js';
 
 export const TECHNICAL_FILTERS = Object.freeze(['trend', 'momentum', 'market_context', 'volume']);
 export const ASSUMPTIONS = Object.freeze({
@@ -68,9 +68,18 @@ function technicalAssessment(symbol, history, current, priorBenchmarkClose, benc
   return assessment;
 }
 
-export function scanFold(feed, benchmark, first, end) {
+export const COMPLEMENTARY_ENTRY_POLICIES = Object.freeze([
+  'breakout_regime', 'breakout_momentum', 'breakout_quality', 'breakout_budget'
+]);
+
+export function scanFold(feed, benchmark, first, end, { includeSkills = false } = {}) {
+  const policies = includeSkills ? [...POLICIES, ...COMPLEMENTARY_ENTRY_POLICIES] : POLICIES;
   const diagnostic = newDiagnostic();
-  const candidates = Array.from({ length: end - first }, () => new Map(POLICIES.map(policy => [policy, []])));
+  for (const policy of COMPLEMENTARY_ENTRY_POLICIES) {
+    if (includeSkills) diagnostic.signals[policy] = 0;
+  }
+  const regimes = new Map();
+  const candidates = Array.from({ length: end - first }, () => new Map(policies.map(policy => [policy, []])));
   for (const [symbol, bars] of Object.entries(feed.stocks)) {
     const history = [];
     let appeared = false;
@@ -107,7 +116,10 @@ export function scanFold(feed, benchmark, first, end) {
         diagnostic.scoreOnlyCounterfactual += Number(!checks.score);
       }
       const averageVolume = history.slice(-20).reduce((sum, bar) => sum + bar.volume, 0) / 20;
+      if (!regimes.has(session)) regimes.set(session, classifyMarket(benchmark, session));
+      const regime = regimes.get(session);
       const signal = { symbol, score: assessment.score, averageVolume, turnover: assessment.averageTradedValue20,
+        regime: regime.highVolatility ? 'high-volatility' : regime.state,
         signalPrice: current.close, stop: assessment.stop, target: assessment.target };
       const day = candidates[session + 1 - first];
       for (const [name, eligible] of Object.entries(selected)) {
@@ -116,13 +128,19 @@ export function scanFold(feed, benchmark, first, end) {
       if (!checks.liquidity) continue;
       const context = benchmark.slice(session - history.length + 1, session + 1);
       const individual = Object.keys(RESEARCH_STRATEGIES).map(name => [name, analyzeResearchSignal(name, history, context)]);
-      const route = routeStrategy(classifyMarket(benchmark, session));
+      const route = routeStrategy(regime);
       for (const [name, result] of individual) {
         if (!result.eligible) continue;
         const candidate = { ...signal, stop: result.recommendation.stopLoss, target: result.recommendation.target,
           minimumRiskReward: RESEARCH_STRATEGIES[name].minimumRiskReward };
         day.get(name).push(candidate);
         if (name === route) day.get('combined').push(candidate);
+        if (includeSkills && name === 'breakout') {
+          if (route === 'breakout') day.get('breakout_regime').push(candidate);
+          if (momentumLiquidity(history, context, history.length - 1).pass) day.get('breakout_momentum').push(candidate);
+          if (signalQuality(history, history.length - 1, result.recommendation).pass) day.get('breakout_quality').push(candidate);
+          day.get('breakout_budget').push(candidate);
+        }
       }
     }
   }
@@ -135,13 +153,44 @@ export function scanFold(feed, benchmark, first, end) {
   return { diagnostic, candidates };
 }
 
-export function replayCashPortfolio(benchmark, stocks, first, end, candidates, policy) {
-  const { capitalSar, riskPercent, commissionPercent, slippageBps, holdingSessions, maxVolumeShare } = ASSUMPTIONS;
+export function entryAtOpen(signal, bar) {
+  if (!bar) return null;
+  const risk = signal.signalPrice - signal.stop;
+  const fixed = signal.minimumRiskReward !== undefined;
+  const stop = fixed ? signal.stop : bar.open - risk;
+  const target = fixed ? signal.target : bar.open + risk * ((signal.target - signal.signalPrice) / risk);
+  if (!(stop > 0 && stop < bar.open && target > bar.open) ||
+      (fixed && !meetsRiskReward(target - bar.open, bar.open - stop, signal.minimumRiskReward))) return null;
+  return { stop, target };
+}
+
+export function fixedExitPrice(bar, position, day, end) {
+  if (bar.open <= position.stop) return bar.open;
+  // The target order is credited at its limit even for a favorable gap.
+  if (bar.open >= position.target) return position.target;
+  if (bar.low <= position.stop) return position.stop;
+  if (bar.high >= position.target) return position.target;
+  if (day - position.entryDay + 1 >= ASSUMPTIONS.holdingSessions || day === end - 1) return bar.close;
+  return null;
+}
+
+export function replayCashPortfolio(benchmark, stocks, first, end, candidates, policy, options = {}) {
+  const {
+    capitalSar = ASSUMPTIONS.capitalSar, commissionPercent = ASSUMPTIONS.commissionPercent,
+    reservePercent = 0, maxPositionPercent = 100, onDisposition
+  } = options;
+  const { riskPercent, slippageBps, maxVolumeShare } = ASSUMPTIONS;
   const commission = commissionPercent / 100, slip = slippageBps / 10000;
   let cash = capitalSar, peak = cash, drawdown = 0, position = null;
-  let entries = 0, gapRejected = 0, geometryRejected = 0, sizeRejected = 0, unresolved = 0;
-  let blockedWhileHolding = 0, exitCosts = 0, entryCosts = 0;
+  let entries = 0, unresolved = 0, lockedOutlaySar = 0;
+  let exitCosts = 0, entryCosts = 0;
+  const rejections = { openPosition: 0, lowerRank: 0, invalidBar: 0, geometry: 0,
+    exhaustedCash: 0, sharePrice: 0, riskBudget: 0, participation: 0, positionCap: 0 };
   const pnls = [];
+  function reject(signal, day, reason) {
+    rejections[reason]++;
+    onDisposition?.({ symbol: signal.symbol, session: benchmark[day].timestamp, reason });
+  }
 
   function exit(price) {
     const proceeds = position.shares * price * (1 - slip);
@@ -155,62 +204,56 @@ export function replayCashPortfolio(benchmark, stocks, first, end, candidates, p
   for (let day = first; day < end; day++) {
     const signals = candidates[day - first].get(policy);
     if (position) {
-      blockedWhileHolding += signals.length;
+      for (const signal of signals) reject(signal, day, 'openPosition');
     } else {
-      for (const signal of signals) {
+      for (const [rank, signal] of signals.entries()) {
         const bar = asCandle(stocks[signal.symbol][day], benchmark[day].timestamp);
         if (!bar) {
-          gapRejected++;
+          reject(signal, day, 'invalidBar');
           continue;
         }
-        const risk = signal.signalPrice - signal.stop;
-        const rewardRatio = (signal.target - signal.signalPrice) / risk;
-        const fixedBarriers = signal.minimumRiskReward !== undefined;
-        const stop = fixedBarriers ? signal.stop : bar.open - risk;
-        const target = fixedBarriers ? signal.target : bar.open + risk * rewardRatio;
-        if (!(stop > 0 && stop < bar.open && target > bar.open) ||
-            (fixedBarriers && !meetsRiskReward(target - bar.open, bar.open - stop, signal.minimumRiskReward))) {
-          geometryRejected++;
+        const barriers = entryAtOpen(signal, bar);
+        if (!barriers) {
+          reject(signal, day, 'geometry');
           continue;
         }
         if (cash <= 0) {
-          sizeRejected++;
+          reject(signal, day, 'exhaustedCash');
           continue;
         }
         const size = calculateSaudiPositionSize({
-          capitalSar: cash, cashAvailableSar: cash, riskPercent, entryPrice: bar.open, stopPrice: stop,
-          commissionPercent, slippageBps
+          capitalSar: cash, cashAvailableSar: cash, riskPercent, entryPrice: bar.open, stopPrice: barriers.stop,
+          commissionPercent, slippageBps, reservePercent, maxPositionPercent
         });
-        const shares = Math.min(size.shares, Math.floor(signal.averageVolume * maxVolumeShare));
+        const participationLimit = Math.floor(signal.averageVolume * maxVolumeShare);
+        const shares = Math.min(size.shares, participationLimit);
         const outlay = shares * bar.open * (1 + slip) * (1 + commission);
         if (shares < 1 || outlay > cash) {
-          sizeRejected++;
+          let reason = 'positionCap';
+          if (!size.limits.sharesByCash || outlay > cash) reason = 'sharePrice';
+          else if (!size.limits.sharesByRisk) reason = 'riskBudget';
+          else if (!participationLimit) reason = 'participation';
+          reject(signal, day, reason);
           continue;
         }
         entries++;
+        onDisposition?.({ symbol: signal.symbol, session: benchmark[day].timestamp, reason: 'filled', shares });
+        for (const remaining of signals.slice(rank + 1)) reject(remaining, day, 'lowerRank');
         entryCosts += outlay - shares * bar.open;
         cash -= outlay;
-        position = { symbol: signal.symbol, shares, outlay, stop, target, entryDay: day };
+        position = { symbol: signal.symbol, shares, outlay, ...barriers, entryDay: day };
         break;
       }
     }
     if (position) {
       const bar = asCandle(stocks[position.symbol][day], benchmark[day].timestamp);
       if (!bar) {
-        // No price is invented. Keep the invested cash unavailable; unknown
-        // proceeds prevent reporting a complete portfolio-return estimate.
         unresolved++;
+        lockedOutlaySar += position.outlay;
         position = null;
-      } else if (bar.open <= position.stop) {
-        exit(bar.open);
-      } else if (bar.open >= position.target) {
-        exit(position.target);
-      } else if (bar.low <= position.stop) {
-        exit(position.stop);
-      } else if (bar.high >= position.target) {
-        exit(position.target);
-      } else if (day - position.entryDay + 1 >= holdingSessions || day === end - 1) {
-        exit(bar.close);
+      } else {
+        const exitPrice = fixedExitPrice(bar, position, day, end);
+        if (exitPrice !== null) exit(exitPrice);
       }
     }
     const close = position ? asCandle(stocks[position.symbol][day], benchmark[day].timestamp).close : 0;
@@ -221,10 +264,14 @@ export function replayCashPortfolio(benchmark, stocks, first, end, candidates, p
   const profit = pnls.reduce((sum, pnl) => sum + Math.max(0, pnl), 0);
   const loss = pnls.reduce((sum, pnl) => sum + Math.max(0, -pnl), 0);
   return {
-    entries, closedTrades: pnls.length, unresolved, gapRejected, geometryRejected, sizeRejected, blockedWhileHolding,
+    entries, closedTrades: pnls.length, unresolved, lockedOutlaySar, rejections,
+    gapRejected: rejections.invalidBar, geometryRejected: rejections.geometry,
+    sizeRejected: rejections.exhaustedCash + rejections.sharePrice + rejections.riskBudget + rejections.participation + rejections.positionCap,
+    blockedWhileHolding: rejections.openPosition,
     closedNetPnlSar: profit - loss, costsSar: entryCosts + exitCosts,
     netReturnPct: unresolved ? null : (cash / capitalSar - 1) * 100,
     maxDrawdownPct: unresolved ? null : drawdown,
+    zeroRecoveryStressReturnPct: (cash / capitalSar - 1) * 100,
     closedTradesProfitFactor: loss > 0 ? profit / loss : null
   };
 }
