@@ -7,7 +7,7 @@ const round = n => Number(n.toFixed(2));
 
 // Independent equal-capital sleeves; never shares cash or rebalances across stocks.
 // All sleeves use the very same sessions, and the untouched test window starts flat.
-export function backtestPortfolio({ stocks, benchmarkCandles, capitalSar, riskPercent, commissionPercent, slippageBps, provenance, privateEvaluation = false, researchStrategy = null, skillProfile = "none", complementaryProfile = "none", sectorGroups = SAMPLE_GROUPS, walkForward = false }) {
+export function backtestPortfolio({ stocks, benchmarkCandles, capitalSar, riskPercent, commissionPercent, slippageBps, provenance, privateEvaluation = false, researchStrategy = null, skillProfile = "none", complementaryProfile = "none", sectorGroups = SAMPLE_GROUPS, walkForward = false, exitProfile = 'fixed', holdingLimitSessions = null }) {
   const provisional = provenance === 'ARGAAM_SANDBOX_PRIVATE_EVALUATION' && privateEvaluation === true;
   if (provenance !== 'SYNTHETIC_FIXTURE' && !provisional) throw new Error('historical_market_evaluation_not_authorized');
   const symbols = Object.keys(stocks ?? {}).sort();
@@ -54,7 +54,7 @@ export function backtestPortfolio({ stocks, benchmarkCandles, capitalSar, riskPe
     const results = symbols.map(symbol => backtestSaudiTrendStrategy({
       symbol, candles: stocks[symbol].slice(0, end), benchmarkCandles: benchmark,
       capitalSar: allocation.allocations[symbol], riskPercent, commissionPercent, slippageBps,
-      evaluationStartIndex: start, researchStrategy, historicalScreen, historicalBudget, historicalRoute, historicalQuality
+      evaluationStartIndex: start, researchStrategy, historicalScreen, historicalBudget, historicalRoute, historicalQuality, exitProfile, holdingLimitSessions
     }));
     let peak = capitalSar, drawdown = 0;
     const curve = results[0].equityCurve.map((bar, i) => {
@@ -86,6 +86,7 @@ export function backtestPortfolio({ stocks, benchmarkCandles, capitalSar, riskPe
       ...(complementaryProfile!=='none'?{allocation:{type:extra.allocation?'fixed_preperiod_inverse_volatility':'equal_sleeves',cashSar:round(allocation.cashSar)},complementaryProfile}:{}),
       summary: { ...(complementaryProfile!=='none'?{...filterCounters,byRegime,routeSkipped:results.reduce((s,r)=>s+(r.summary.routeSkipped??0),0),qualityRejected:results.reduce((s,r)=>s+(r.summary.qualityRejected??0),0)}:{}), trades: trades.length, wins, losses, grossProfitSar:round(grossProfit), grossLossSar:round(grossLoss),
         eligibleSignals:results.reduce((sum,r)=>sum+r.summary.eligibleSignals,0),
+        ...(exitProfile === 'smart' ? { trailingActivations: results.reduce((sum, result) => sum + result.summary.trailingActivations, 0) } : {}),
         ...(skillProfile!=='none'?{skillScreenRejected:results.reduce((sum,r)=>sum+(r.summary.skillScreenRejected??0),0),skillBudgetRejected:results.reduce((sum,r)=>sum+(r.summary.skillBudgetRejected??0),0)}:{}),
         profitFactor:grossLoss>0?round(grossProfit/grossLoss):null,
         meanHoldingSessions:durations.length?round(durations.reduce((a,b)=>a+b,0)/durations.length):null,
@@ -101,4 +102,3 @@ export function backtestPortfolio({ stocks, benchmarkCandles, capitalSar, riskPe
     train: run(50, split), test: run(split, n),
     ...(walkForward&&n>=160?{chronologicalWindows:[run(Math.floor(n*.5),Math.floor(n*.6)),run(Math.floor(n*.6),split),run(split,n)].map(w=>({period:w.period,summary:w.summary}))}:{}) };
 }
-
