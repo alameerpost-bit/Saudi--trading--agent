@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "frozenAtCommit": "ee58c920e5916c781c0f0b0eb2621fe61e27ab1e",
+  "filesSha256": {
+    "server.js": "3a936705451e410c85704e67a87606a214d1061ea3d34566fbb30391c5974909",
+    "src/saudi/opportunity-engine.js": "c3d8cd86f3f03cefe091a465cddd6a4de476c8235ac7e7634f91672452504f98",
+    "src/saudi/provider-arbitration.js": "8d2f6405ed54cea8a9879aca02630cb98cdd6513e8c519d5aaa51bfe280fee51",
+    "src/saudi/safety.js": "cf5c1e9bb40e332008d9e99be7406dfa6b1bdf1a74091aebc759f75db3a4fc5e",
+    "src/saudi/argaam-market.js": "9d848507821fcaa6cc8dee7d175b9bdb6f0a22c36d38c66601966b64e038e8f0",
+    "src/saudi/backtest.js": "245030df4e0c5889f5d795cca77c0da083be9e49188778ee22fa9b10180fb493",
+    "src/saudi/research-strategies.js": "1225c0366fc059c22ab0b8af002f858656eb36fed6681a9a643d9deb288adfd5",
+    "src/saudi/research-walk-forward.js": "cb5765a1975e2fe713bd6f8c2fc69d16e77f694e3beba34a38cfb659f013a8a9",
+    "src/saudi/research-signal-evaluation.js": "13dfb7e1b78b62edac1c91412d5a16ace7d3369151c1054b7e7aca9a6ce6f813",
+    "src/saudi/research-complementary.js": "651d52326e30da796c7a609da4accb2e666129036df68d7ea3f6e0988e0ed584",
+    "src/saudi/research-skills.js": "715c2489d3dc0951d695ac4d49a0cd58bcb7ad8f1be7dc82f4f6a03d0cd9b1f8"
+  },
+  "recommendation": {
+    "style": "swing",
+    "risk": "balanced",
+    "minimumRiskReward": "2",
+    "liquidity": "auto",
+    "riskPercent": 1,
+    "referenceCapitalSar": 1000,
+    "sourceMaxAgeMs": 60000,
+    "sma": [
+      20,
+      50
+    ],
+    "rsi": {
+      "period": 14,
+      "min": 45,
+      "max": 70
+    },
+    "atrPeriod": 14,
+    "atrStopFactor": 1.5,
+    "minimumStopPct": 1,
+    "supportDiscount": 0.995,
+    "minTurnoverSar": 1000000,
+    "minMarketChangePct": -0.5,
+    "weightedThreshold": 3
+  },
+  "replay": {
+    "holdingSessions": 10,
+    "slippageBpsPerSide": 10,
+    "optionalCommissionPercentPerSide": 0.15,
+    "maxVolumeShare": 0.001,
+    "capsSar": [
+      1000,
+      5000,
+      10000,
+      100000
+    ],
+    "exit": "fixed stop/target; opening gap first; stop wins intrabar ties",
+    "researchMinRewardRisk": 1.5,
+    "breakoutBars": 51,
+    "trendAndReboundBars": 50
+  },
+  "holdoutPolicy": "Do not tune on examined windows; paper testing starts on registered future sessions."
+}
