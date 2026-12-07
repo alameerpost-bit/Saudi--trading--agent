@@ -1,3 +1,5 @@
+import { ARGAAM_TADAWUL_MARKET_ID, hasConflictingArgaamMarket } from './argaam-market.js';
+
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 
 function deepValues(root, wanted, depth = 0, out = []) {
@@ -50,9 +52,6 @@ export function normalizeArgaamMarketCandidate({ symbol, identity, quotePayload,
   const marketRow = marketRows[0] ?? marketData;
   const identitySymbol = normalizeSymbol(firstValue(identityData, ['stockSymbol', 'symbol', 'ticker', 'code']));
   const quoteSymbol = normalizeSymbol(firstValue(quoteData, ['stockSymbol', 'symbol', 'ticker']));
-  const identityMarketId = numberValue(identityData, ['marketId', 'marketID']);
-  const quoteMarketId = numberValue(quoteData, ['marketId', 'marketID']);
-  const marketId = numberValue(marketData, ['marketId', 'marketID']);
   const identityCompanyId = numberValue(identityData, ['companyId', 'companyID']);
   const quoteCompanyId = numberValue(quoteData, ['companyId', 'companyID']);
   const price = numberValue(quoteRow, ['lastPrice', 'price', 'close', 'Close', 'closeValue', 'last']);
@@ -68,7 +67,7 @@ export function normalizeArgaamMarketCandidate({ symbol, identity, quotePayload,
     ? quoteSymbol === normalizeSymbol(symbol)
     : identityCompanyId !== null && quoteCompanyId !== null && identityCompanyId === quoteCompanyId;
   if (identitySymbol !== normalizeSymbol(symbol) || !quoteIdentityMatches) reasons.push('argaam_symbol_identity_mismatch');
-  if ([identityMarketId, quoteMarketId, marketId].some(value => value !== null && value !== 1)) reasons.push('argaam_market_id_mismatch');
+  if ([identity, quotePayload, marketPayload].some(hasConflictingArgaamMarket)) reasons.push('argaam_market_id_mismatch');
   if (!finite(price) || price <= 0) reasons.push('argaam_quote_price_missing');
   if (delayedValue !== false) reasons.push('argaam_quote_delay_status_not_verified_false');
   if (marketDelayedValue !== false) reasons.push('argaam_tasi_delay_status_not_verified_false');
@@ -79,9 +78,9 @@ export function normalizeArgaamMarketCandidate({ symbol, identity, quotePayload,
   return {
     provider,
     symbol: normalizeSymbol(symbol),
-    marketId: 1,
-    quote: { provider, symbol: normalizeSymbol(symbol), marketId: 1, price, isDelayed: delayedValue, sourceTimestamp: quoteTimestamp, retrievedAt },
-    market: { provider, marketId: 1, isDelayed: marketDelayedValue, timestamp: marketTimestamp, changePercent },
+    marketId: ARGAAM_TADAWUL_MARKET_ID,
+    quote: { provider, symbol: normalizeSymbol(symbol), marketId: ARGAAM_TADAWUL_MARKET_ID, price, isDelayed: delayedValue, sourceTimestamp: quoteTimestamp, retrievedAt },
+    market: { provider, marketId: ARGAAM_TADAWUL_MARKET_ID, isDelayed: marketDelayedValue, timestamp: marketTimestamp, changePercent },
     candles: Array.isArray(candles) ? candles : [],
     reasons
   };
@@ -96,7 +95,10 @@ export function verifyMarketSource(candidate, { symbol, nowMs = Date.now(), maxQ
   if (!candidate || normalizeSymbol(candidate.symbol) !== normalizeSymbol(symbol)) reasons.push('source_symbol_mismatch');
   if (candidate && candidate.quote?.provider !== candidate.provider) reasons.push('quote_provider_mismatch');
   if (candidate && candidate.market?.provider !== candidate.provider) reasons.push('market_provider_mismatch');
-  if (candidate?.provider?.startsWith('ARGAAM_') && candidate.marketId !== 1) reasons.push('argaam_market_id_mismatch');
+  if (candidate?.provider?.startsWith('ARGAAM_') &&
+      (candidate.marketId !== ARGAAM_TADAWUL_MARKET_ID || hasConflictingArgaamMarket(candidate))) {
+    reasons.push('argaam_market_id_mismatch');
+  }
   if (!quote || normalizeSymbol(quote.symbol) !== normalizeSymbol(symbol)) reasons.push('quote_symbol_mismatch');
   if (!quote || quote.isDelayed !== false) reasons.push('quote_delayed_or_delay_status_unknown');
   if (!market || market.isDelayed !== false) reasons.push('tasi_delayed_or_delay_status_unknown');

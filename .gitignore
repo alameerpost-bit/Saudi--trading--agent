@@ -13,3 +13,7 @@ build/
 *.log
 npm-debug.log*
 .DS_Store
+
+# Local historical inputs and verified snapshots
+/data/historical/
+__pycache__/
