@@ -36,6 +36,7 @@ function newDiagnostic() {
     independentFails: Object.fromEntries(['geometry', 'liquidity', ...TECHNICAL_FILTERS, 'score'].map(name => [name, 0])),
     technicalPopulation: 0,
     completeChecks: 0,
+    advisoryParity: { compared: 0, agreed: 0, historicalOnly: 0, advisoryOnly: 0, historicalOnlyReasons: {} },
     liquidityOnlyCounterfactual: 0,
     scoreOnlyCounterfactual: 0,
     signals: Object.fromEntries(POLICIES.map(name => [name, 0]))
@@ -57,7 +58,7 @@ export function evaluatePolicies(checks, scorePass) {
 
 function technicalAssessment(symbol, history, current, priorBenchmarkClose, benchmarkChange) {
   let assessment;
-  analyzeTechnicalOpportunity({
+  const advisory = analyzeTechnicalOpportunity({
     symbol,
     candles: history,
     quote: { provider: 'LOCAL_HISTORY', price: current.close, isDelayed: false,
@@ -65,7 +66,7 @@ function technicalAssessment(symbol, history, current, priorBenchmarkClose, benc
     market: { timestamp: current.timestamp, isDelayed: false, changePercent: (benchmarkChange / priorBenchmarkClose - 1) * 100 },
     riskSettings: { capitalSar: ASSUMPTIONS.capitalSar, riskPercent: ASSUMPTIONS.riskPercent }
   }, { nowMs: Date.parse(current.timestamp), onTechnicalAssessment: result => { assessment = result; } });
-  return assessment;
+  return assessment && { ...assessment, advisory };
 }
 
 export const COMPLEMENTARY_ENTRY_POLICIES = Object.freeze([
@@ -108,6 +109,16 @@ export function scanFold(feed, benchmark, first, end, { includeSkills = false } 
         diagnostic.funnel[name]++;
       }
       const selected = evaluatePolicies(checks, checks.score);
+      const parity = diagnostic.advisoryParity;
+      parity.compared++;
+      if (selected.production === assessment.advisory.eligible) parity.agreed++;
+      else if (selected.production) {
+        parity.historicalOnly++;
+        for (const reason of assessment.advisory.reasons) {
+          parity.historicalOnlyReasons[reason] = (parity.historicalOnlyReasons[reason] ?? 0) + 1;
+        }
+      } else parity.advisoryOnly++;
+
       if (checks.geometry && TECHNICAL_FILTERS.every(name => checks[name])) {
         diagnostic.completeChecks++;
         diagnostic.liquidityOnlyCounterfactual += Number(!checks.liquidity);
@@ -184,6 +195,7 @@ export function replayCashPortfolio(benchmark, stocks, first, end, candidates, p
   let cash = capitalSar, peak = cash, drawdown = 0, position = null;
   let entries = 0, unresolved = 0, lockedOutlaySar = 0;
   let exitCosts = 0, entryCosts = 0;
+  let totalClosingExposurePct = 0, peakEntryCashUsedPct = 0;
   const rejections = { openPosition: 0, lowerRank: 0, invalidBar: 0, geometry: 0,
     exhaustedCash: 0, sharePrice: 0, riskBudget: 0, participation: 0, positionCap: 0 };
   const pnls = [];
@@ -240,6 +252,7 @@ export function replayCashPortfolio(benchmark, stocks, first, end, candidates, p
         onDisposition?.({ symbol: signal.symbol, session: benchmark[day].timestamp, reason: 'filled', shares });
         for (const remaining of signals.slice(rank + 1)) reject(remaining, day, 'lowerRank');
         entryCosts += outlay - shares * bar.open;
+        peakEntryCashUsedPct = Math.max(peakEntryCashUsedPct, outlay / cash * 100);
         cash -= outlay;
         position = { symbol: signal.symbol, shares, outlay, ...barriers, entryDay: day };
         break;
@@ -257,7 +270,9 @@ export function replayCashPortfolio(benchmark, stocks, first, end, candidates, p
       }
     }
     const close = position ? asCandle(stocks[position.symbol][day], benchmark[day].timestamp).close : 0;
-    const equity = cash + (position ? position.shares * close * (1 - slip) * (1 - commission) : 0);
+    const exposure = position ? position.shares * close * (1 - slip) * (1 - commission) : 0;
+    const equity = cash + exposure;
+    if (equity > 0) totalClosingExposurePct += exposure / equity * 100;
     peak = Math.max(peak, equity);
     drawdown = Math.max(drawdown, (peak - equity) / peak * 100);
   }
@@ -271,6 +286,8 @@ export function replayCashPortfolio(benchmark, stocks, first, end, candidates, p
     closedNetPnlSar: profit - loss, costsSar: entryCosts + exitCosts,
     netReturnPct: unresolved ? null : (cash / capitalSar - 1) * 100,
     maxDrawdownPct: unresolved ? null : drawdown,
+    meanClosingExposurePct: unresolved ? null : totalClosingExposurePct / (end - first),
+    peakEntryCashUsedPct,
     zeroRecoveryStressReturnPct: (cash / capitalSar - 1) * 100,
     closedTradesProfitFactor: loss > 0 ? profit / loss : null
   };
