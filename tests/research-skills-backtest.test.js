@@ -15,7 +15,7 @@ test('historical screener uses actual screener, point-in-time relative strength,
   stocks['1120'][50]=bar(50,1);
   assert.deepEqual(historicalTechnicalScreen(stocks,b,49),before);
 });
-const fixture=(n=120)=>Array.from({length:n},(_,i)=>i<49?bar(i):i===49?bar(i,21,{open:20.1,low:20,high:21.2,volume:160000}):bar(i,21.1));
+const fixture=(n=120)=>Array.from({length:n},(_,i)=>i<50?bar(i):i===50?bar(i,21,{open:20.1,low:20,high:21.2,volume:160000}):bar(i,21.1));
 const input=(candles=fixture())=>({symbol:'2222',candles,benchmarkCandles:benchmark(candles.length),capitalSar:10000,riskPercent:5,commissionPercent:0,slippageBps:10,researchStrategy:'breakout'});
 test('screener suppresses an actual candidate; budget limits change shares but never raise risk',()=>{
   const base=backtestSaudiTrendStrategy(input());

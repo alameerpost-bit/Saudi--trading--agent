@@ -19,7 +19,7 @@ export function analyzeResearchSignal(strategy, candles, benchmarkCandles) {
   if(!config) throw new Error('unknown_research_strategy');
   const reasons=[];
   const reject=(reason)=>({eligible:false,status:'NO_RECOMMENDATION',reasons:[reason],checks:[]});
-  if(candles.length<50 || candles.length!==benchmarkCandles.length) return reject('insufficient_aligned_history');
+  if(candles.length < (strategy === 'breakout' ? 51 : 50) || candles.length !== benchmarkCandles.length) return reject('insufficient_aligned_history');
   const last=candles.at(-1), previous=candles.at(-2);
   const prior20=candles.slice(-21,-1), prior50=candles.slice(-51,-1);
   const priorVolume=mean(prior20.map(c=>c.volume));

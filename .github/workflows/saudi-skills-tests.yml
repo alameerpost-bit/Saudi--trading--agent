@@ -5,6 +5,8 @@ on:
     branches:
       - main
       - feature/saudi-skills-integration
+      - research/segmented-tadawul-validation
+  workflow_dispatch:
   pull_request:
     branches:
       - main

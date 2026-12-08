@@ -37,6 +37,7 @@ export function backtestSaudiTrendStrategy(input = {}) {
   const {
     symbol, candles, benchmarkCandles, capitalSar, riskPercent,
     commissionPercent, slippageBps, evaluationStartIndex = 50, onDecision, researchStrategy = null, historicalScreen = null, historicalBudget = null, historicalRoute = null, historicalQuality = null,
+    exitProfile = 'fixed', holdingLimitSessions = null,
     preferences = { style: 'swing', risk: 'balanced', minimumRiskReward: '2', liquidity: 'auto' }
   } = input;
 
@@ -44,6 +45,10 @@ export function backtestSaudiTrendStrategy(input = {}) {
     throw new TypeError('A Tadawul symbol is required.');
   }
   validateSeries(candles, benchmarkCandles);
+  if (exitProfile !== 'fixed' && exitProfile !== 'smart') throw new TypeError('Unknown exit profile.');
+  if (holdingLimitSessions !== null && (!Number.isInteger(holdingLimitSessions) || holdingLimitSessions < 1)) {
+    throw new RangeError('Holding limit must be a positive integer number of sessions.');
+  }
   if (![capitalSar, riskPercent, commissionPercent, slippageBps].every(Number.isFinite) ||
       capitalSar <= 0 || riskPercent < 0.1 || riskPercent > 5 ||
       commissionPercent < 0 || slippageBps < 0) {
@@ -70,6 +75,7 @@ export function backtestSaudiTrendStrategy(input = {}) {
   let peakEquity = capitalSar;
   let maxDrawdownPercent = 0;
   let eligibleSignals = 0;
+  let trailingActivations = 0;
   let skillScreenRejected = 0, skillBudgetRejected = 0, routeSkipped = 0, qualityRejected = 0;
 
   const closePosition = (positionToClose, nominalExit, exitDate, exitReason) => {
@@ -106,12 +112,14 @@ export function backtestSaudiTrendStrategy(input = {}) {
     const candle = candles[i];
 
     if (position) {
-      const stopHit = candle.low <= position.stop;
+      const activeStop = position.trailingStop ?? position.stop;
+      const stopHit = candle.low <= activeStop;
       const targetHit = candle.high >= position.target;
       if (stopHit || targetHit) {
         // Conservative intraday ordering if both barriers occur in one bar.
-        closePosition(position, stopHit ? Math.min(candle.open, position.stop) : position.target,
-          candle.timestamp, stopHit ? 'stop_loss' : 'target');
+        const stopReason = position.trailingStop === undefined ? 'stop_loss' : 'trailing_stop';
+        closePosition(position, stopHit ? Math.min(candle.open, activeStop) : position.target,
+          candle.timestamp, stopHit ? stopReason : 'target');
         position = null;
         recordEquity(candle, equity);
         continue;
@@ -208,7 +216,7 @@ export function backtestSaudiTrendStrategy(input = {}) {
                 shares: sizing.shares,
                 entryDate: candle.timestamp,
                 entryIndex: i,
-                maxHoldingSessions: dayResearch?.maxHoldingSessions,
+                maxHoldingSessions: holdingLimitSessions ?? dayResearch?.maxHoldingSessions,
                 entryCosts
               };
 
@@ -220,11 +228,26 @@ export function backtestSaudiTrendStrategy(input = {}) {
                   stopHit ? 'stop_loss' : 'target');
                 position = null;
                 recordEquity(candle, equity);
-              continue;
+                continue;
+              }
+              if (position.maxHoldingSessions === 1) {
+                closePosition(position, candle.close, candle.timestamp, 'time_limit');
+                position = null;
+                recordEquity(candle, equity);
+                continue;
               }
             }
           }
         }
+      }
+    }
+
+    // Update after checking existing barriers. The new stop applies next session.
+    if (position && exitProfile === 'smart') {
+      const initialRisk = position.nominalEntry - position.stop;
+      if (candle.close >= position.nominalEntry + initialRisk) {
+        if (position.trailingStop === undefined) trailingActivations++;
+        position.trailingStop = Math.max(position.trailingStop ?? position.stop, candle.close - initialRisk);
       }
     }
 
@@ -263,6 +286,7 @@ export function backtestSaudiTrendStrategy(input = {}) {
   const summary = {
     trades: trades.length,
     eligibleSignals,
+    ...(exitProfile === 'smart' ? { trailingActivations } : {}),
     ...(historicalScreen || historicalBudget ? {skillScreenRejected,skillBudgetRejected}:{}),
     ...(historicalRoute || historicalQuality ? {routeSkipped,qualityRejected}:{}),
     wins: wins.length,
@@ -295,8 +319,10 @@ export function backtestSaudiTrendStrategy(input = {}) {
       signal: 'completed_daily_bar_only',
       intrabarTieBreak: 'stop_first',
       maxConcurrentPositions: 1,
+      ...(exitProfile === 'smart' ? { exitProfile, trailingActivationR: 1, trailingDistanceR: 1 } : {}),
       brokerFeesIncludedInRecommendationEngine: false,
-      ...(research ? { maxHoldingSessions: research.maxHoldingSessions, fixedSignalStopAndTarget: true } : {})
+      ...(research ? { fixedSignalStopAndTarget: true } : {}),
+      ...(holdingLimitSessions !== null || research ? { maxHoldingSessions: holdingLimitSessions ?? research.maxHoldingSessions } : {})
     },
     summary,
     equityCurve,

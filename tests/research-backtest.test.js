@@ -5,20 +5,20 @@ import { backtestSaudiTrendStrategy } from '../src/saudi/backtest.js';
 import { backtestPortfolio } from '../src/saudi/portfolio-backtest.js';
 const bar=(i,close=20,extra={})=>({timestamp:new Date(Date.UTC(2024,0,i+1)).toISOString(),open:close,high:close+0.2,low:close-0.2,close,volume:100000,...extra});
 const benchmark=n=>Array.from({length:n},(_,i)=>bar(i,10000));
-const breakoutFixture=()=>Array.from({length:80},(_,i)=>i<49?bar(i):i===49?bar(i,21,{open:20.1,low:20,high:21.2,volume:160000}):bar(i,21.1));
+const breakoutFixture=()=>Array.from({length:80},(_,i)=>i<50?bar(i):i===50?bar(i,21,{open:20.1,low:20,high:21.2,volume:160000}):bar(i,21.1));
 test('risk/reward tolerance fixes floating-point errors without accepting meaningfully smaller reward',()=>{
   assert.ok(meetsRiskReward(1.9999999999999996,1,2));
   assert.ok(!meetsRiskReward(1.99,1,2));
   assert.ok(!meetsRiskReward(2,0,2));
 });
 test('breakout uses prior highs, volume and completed bars, and rejects unconfirmed breakout',()=>{
-  const candles=breakoutFixture().slice(0,50);
-  const signal=analyzeResearchSignal('breakout',candles,benchmark(50));
+  const candles=breakoutFixture().slice(0,51);
+  const signal=analyzeResearchSignal('breakout',candles,benchmark(51));
   assert.equal(signal.eligible,true);
   assert.ok(signal.recommendation.target>candles.at(-1).close);
   assert.ok(signal.recommendation.stopLoss<candles.at(-1).close);
-  candles[49]={...candles[49],volume:100000};
-  assert.equal(analyzeResearchSignal('breakout',candles,benchmark(50)).eligible,false);
+  candles[50]={...candles[50],volume:100000};
+  assert.equal(analyzeResearchSignal('breakout',candles,benchmark(51)).eligible,false);
 });
 test('support rebound requires confirmed recovery and room to resistance',()=>{
   const candles=Array.from({length:50},(_,i)=>bar(i,24));
@@ -45,10 +45,10 @@ test('fixed barriers: next opening price, 10 session time limit, and no chasing 
   const candles=breakoutFixture();
   const r=backtestSaudiTrendStrategy(input(candles));
   assert.equal(r.trades.length,1);
-  assert.equal(r.trades[0].entryDate,candles[50].timestamp);
-  assert.equal(r.trades[0].exitDate,candles[59].timestamp);
+  assert.equal(r.trades[0].entryDate,candles[51].timestamp);
+  assert.equal(r.trades[0].exitDate,candles[60].timestamp);
   assert.equal(r.trades[0].exitReason,'time_limit');
-  const gap=[...candles];gap[50]=bar(50,30,{volume:100000});
+  const gap=[...candles];gap[51]=bar(51,30,{volume:100000});
   assert.equal(backtestSaudiTrendStrategy(input(gap)).trades.length,0);
 });
 test('each research strategy is independently replayed; future holdout cannot change development',()=>{
